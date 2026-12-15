@@ -20,8 +20,27 @@
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; }
 
+  var difficulty = store('crateclash.difficulty') || 'normal';
+  if (!CC.DIFFICULTY[difficulty]) difficulty = 'normal';
+  var diffBtns = Array.prototype.slice.call(document.querySelectorAll('#difficulty button'));
+  function showDifficulty() {
+    diffBtns.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-diff') === difficulty); });
+  }
+  diffBtns.forEach(function (b) {
+    b.addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      var d = b.getAttribute('data-diff');
+      if (!CC.DIFFICULTY[d]) return;
+      difficulty = d;
+      store('crateclash.difficulty', difficulty);
+      showDifficulty();
+      if (!started) newGame();
+    });
+  });
+  showDifficulty();
+
   function newGame() {
-    world = new CC.World({});
+    world = new CC.World({ difficulty: difficulty });
     renderer.build(world);
     hud.reset();
     ended = false;
@@ -93,7 +112,7 @@
       ? 'Both enemy bases are rubble. Your crew stacked its way to the top.'
       : 'Your base fell. Stack faster next time!';
     document.getElementById('endStats').textContent =
-      'Time ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' · built ' + t.stats.built + ' · knocked out ' + t.stats.kills + ' · lost ' + t.stats.lost;
+      world.difficulty.name + ' AI · time ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' · built ' + t.stats.built + ' · knocked out ' + t.stats.kills + ' · lost ' + t.stats.lost;
     endOv.classList.remove('hidden');
   }
 

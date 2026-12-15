@@ -173,8 +173,9 @@
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0, 1.15);
     turret.add(barrel);
-    body.add(turret);
-    return { group: g, body: body, legs: [], torsoMat: torsoMat, rocket: null, head: turret };
+    g.add(turret);
+    // the hull turns toward where it drives, the turret toward what it shoots
+    return { group: g, body: body, legs: [], torsoMat: torsoMat, rocket: null, head: turret, hull: body, tankTurret: turret, barrel: barrel };
   }
 
   CC.makeUnitModel = function (type, teamColor) {
@@ -185,7 +186,33 @@
 
   // ------------------------------------------------------------ crates
 
-  var crateTex = null, chuteTex = null;
+  var crateTex = null, chuteTex = null, kitTex = null, armoryTex = null;
+  function kitTexture() {
+    if (kitTex) return kitTex;
+    var c = document.createElement('canvas');
+    c.width = c.height = 64;
+    var x = c.getContext('2d');
+    x.fillStyle = '#f2f4f2'; x.fillRect(0, 0, 64, 64);
+    x.strokeStyle = '#2f9e57'; x.lineWidth = 6; x.strokeRect(3, 3, 58, 58);
+    x.fillStyle = '#2f9e57'; x.fillRect(26, 12, 12, 40); x.fillRect(12, 26, 40, 12);
+    kitTex = new THREE.CanvasTexture(c);
+    kitTex.colorSpace = THREE.SRGBColorSpace;
+    return kitTex;
+  }
+  function armoryTexture() {
+    if (armoryTex) return armoryTex;
+    var c = document.createElement('canvas');
+    c.width = c.height = 64;
+    var x = c.getContext('2d');
+    x.fillStyle = '#4b5563'; x.fillRect(0, 0, 64, 64);
+    x.fillStyle = '#facc15';
+    for (var i = -64; i < 64; i += 16) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 8, 64); x.lineTo(i + 72, 0); x.lineTo(i + 64, 0); x.fill(); }
+    x.fillStyle = '#374151'; x.fillRect(10, 22, 44, 20);
+    x.fillStyle = '#e5e7eb'; x.fillRect(16, 30, 32, 4);
+    armoryTex = new THREE.CanvasTexture(c);
+    armoryTex.colorSpace = THREE.SRGBColorSpace;
+    return armoryTex;
+  }
   function crateTexture() {
     if (crateTex) return crateTex;
     var c = document.createElement('canvas');
@@ -215,10 +242,16 @@
     return chuteTex;
   }
 
-  CC.makeCrateModel = function () {
+  var crateMats = {};
+  CC.makeCrateModel = function (kind) {
     var g = new THREE.Group();
     var s = CC.CRATE_SIZE;
-    var m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.9 })));
+    kind = kind || 'normal';
+    if (!crateMats[kind]) {
+      var tex = kind === 'repair' ? kitTexture() : (kind === 'armory' ? armoryTexture() : crateTexture());
+      crateMats[kind] = new THREE.MeshStandardMaterial({ map: tex, roughness: kind === 'armory' ? 0.5 : 0.9, metalness: kind === 'armory' ? 0.4 : 0 });
+    }
+    var m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), crateMats[kind]));
     g.add(m);
     var chute = new THREE.Group();
     var dome = new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -306,7 +339,35 @@
     return { group: g, lamps: lamps, ring: ring };
   };
 
+  /** A mountain: a few rocky peaks over its footprint, with snow on the tallest. */
+  function makeMountain(o, seed) {
+    var g = new THREE.Group();
+    var rng = CC.makeRng(seed + 40);
+    var rock = [0x8d8273, 0x9a8f7f, 0x7c7266];
+    var main = shadowed(new THREE.Mesh(new THREE.ConeGeometry(1, 1, 6), mat(rock[0], { flatShading: true })));
+    main.scale.set(o.w * 0.62, o.h * 1.25, o.d * 0.62);
+    main.position.y = o.h * 0.625;
+    main.rotation.y = rng.range(0, 1);
+    g.add(main);
+    var snow = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 6), mat(0xf4f4f0, { flatShading: true }));
+    snow.scale.set(o.w * 0.62 * 0.3, o.h * 1.25 * 0.3, o.d * 0.62 * 0.3);
+    snow.position.y = o.h * 1.25 * 0.86;
+    snow.rotation.y = main.rotation.y;
+    g.add(snow);
+    for (var i = 0; i < 3; i++) {
+      var peak = shadowed(new THREE.Mesh(new THREE.ConeGeometry(1, 1, 5), mat(rock[(i + 1) % 3], { flatShading: true })));
+      var ph = o.h * rng.range(0.55, 0.8);
+      peak.scale.set(Math.min(o.w, o.d) * rng.range(0.3, 0.45), ph, Math.min(o.w, o.d) * rng.range(0.3, 0.45));
+      peak.position.set(rng.range(-o.w / 4, o.w / 4), ph / 2, rng.range(-o.d / 4, o.d / 4));
+      peak.rotation.y = rng.range(0, 3);
+      g.add(peak);
+    }
+    g.position.set(o.x, CC.heightAt(o.x, o.z), o.z);
+    return g;
+  }
+
   CC.makeRockModel = function (o, seed) {
+    if (o.kind === 'mountain') return makeMountain(o, seed);
     var g = new THREE.Group();
     var rng = CC.makeRng(seed);
     var colors = [0xb7a186, 0xa58f74, 0xc2ad90];
@@ -319,7 +380,7 @@
       st.rotation.y = rng.range(0, 3);
       g.add(st);
     }
-    g.position.set(o.x, 0, o.z);
+    g.position.set(o.x, CC.heightAt(o.x, o.z), o.z);
     return g;
   };
 

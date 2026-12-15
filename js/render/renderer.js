@@ -62,7 +62,7 @@
       var glow = new THREE.Mesh(new THREE.CircleGeometry(10, 40),
         new THREE.MeshBasicMaterial({ color: t.color, transparent: true, opacity: 0.13, depthWrite: false }));
       glow.rotation.x = -Math.PI / 2;
-      glow.position.set((t.hq.x + t.pad.x) / 2, 0.02, (t.hq.z + t.pad.z) / 2);
+      glow.position.set((t.hq.x + t.pad.x) / 2, 0.03, (t.hq.z + t.pad.z) / 2);
       scene.add(glow);
     });
 
@@ -89,7 +89,9 @@
       small: new THREE.SphereGeometry(0.11, 8, 6),
       tiny: new THREE.SphereGeometry(0.08, 6, 4),
       big: new THREE.SphereGeometry(0.2, 10, 8),
-      rocket: new THREE.CylinderGeometry(0.09, 0.09, 0.55, 8).rotateX(Math.PI / 2)
+      rocket: new THREE.CylinderGeometry(0.09, 0.09, 0.55, 8).rotateX(Math.PI / 2),
+      tracer: new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6).rotateX(Math.PI / 2),
+      pellet: new THREE.SphereGeometry(0.06, 5, 4)
     };
     this.fxGeo = {
       ball: new THREE.SphereGeometry(1, 16, 10),
@@ -114,20 +116,31 @@
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(world.grid.size / 8, world.grid.size / 8);
     var size = CC.WORLD.size;
-    var ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    // hills are baked into the ground mesh; color shows height and the crate landing zone
+    var geo = new THREE.PlaneGeometry(size, size, size * 2, size * 2);
+    var pos = geo.attributes.position;
+    var cols = new Float32Array(pos.count * 3);
+    var low = new THREE.Color(0xffffff), high = new THREE.Color(0xd9c48f), sand = new THREE.Color(0xf3e7c4), col = new THREE.Color();
+    for (var v = 0; v < pos.count; v++) {
+      var gx = pos.getX(v), gz = -pos.getY(v);
+      var gh = CC.heightAt(gx, gz);
+      pos.setZ(v, gh);
+      col.copy(low);
+      if (Math.sqrt(gx * gx + gz * gz) < CC.CRATE_ZONE + 1) col.lerp(sand, 0.3);
+      col.lerp(high, CC.clamp(gh / 2.4, 0, 1) * 0.75);
+      cols[v * 3] = col.r; cols[v * 3 + 1] = col.g; cols[v * 3 + 2] = col.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    var ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, vertexColors: true }));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
+    this.ground = ground;
     var outside = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x5f8a44, roughness: 1 }));
     outside.rotation.x = -Math.PI / 2;
     outside.position.y = -0.02;
     scene.add(outside);
-    // dusty landing zone in the middle
-    var zone = new THREE.Mesh(new THREE.CircleGeometry(CC.CRATE_ZONE + 1, 64),
-      new THREE.MeshBasicMaterial({ color: 0xd8c99a, transparent: true, opacity: 0.22, depthWrite: false }));
-    zone.rotation.x = -Math.PI / 2;
-    zone.position.y = 0.01;
-    scene.add(zone);
     // fence around the arena
     var h = CC.WORLD.half;
     var fence = CC.modelMat(0x8b7a62);
@@ -139,9 +152,13 @@
     });
   };
 
-  /** Ground point (at chest height) under a screen position given in -1..1 coordinates. */
+  /** Ground point under a screen position given in -1..1 coordinates (hills included). */
   Renderer.prototype.screenToGround = function (nx, ny) {
     this.raycaster.setFromCamera({ x: nx, y: ny }, this.camera);
+    if (this.ground) {
+      var hits = this.raycaster.intersectObject(this.ground, false);
+      if (hits.length) return { x: hits[0].point.x, z: hits[0].point.z };
+    }
     var hit = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(this.aimPlane, hit)) return null;
     return { x: hit.x, z: hit.z };
@@ -165,10 +182,18 @@
         self.scene.add(o.root);
         self.spawnRing(u.x, u.z, world.teams[u.team].color, 1.5);
       }
-      o.root.position.set(u.x, 0, u.z);
+      o.root.position.set(u.x, CC.heightAt(u.x, u.z), u.z);
       var m = o.model;
       if (m.turretHead) m.turretHead.rotation.y = u.facing;
-      else m.group.rotation.y = u.facing;
+      else if (m.tankTurret) {
+        var sp = Math.sqrt(u.vx * u.vx + u.vz * u.vz);
+        if (o.hull == null) o.hull = u.facing;
+        if (sp > 0.4) o.hull += CC.angleDiff(o.hull, Math.atan2(u.vx, u.vz)) * Math.min(1, dt * 4);
+        m.hull.rotation.y = o.hull;
+        m.tankTurret.rotation.y = u.facing;
+        if (o.recoil > 0) o.recoil = Math.max(0, o.recoil - dt * 2.5);
+        m.barrel.position.z = 1.15 - (o.recoil || 0) * 0.5;
+      } else m.group.rotation.y = u.facing;
       // walk animation
       var moving = Math.min(1, Math.sqrt(u.vx * u.vx + u.vz * u.vz) / Math.max(1, u.speed));
       for (var i = 0; i < m.legs.length; i++) m.legs[i].rotation.x = Math.sin(u.walk * 3 + i * Math.PI) * 0.7 * moving;
@@ -193,7 +218,8 @@
     world.crates.forEach(function (c) {
       seenC[c.id] = true;
       var o = self.crateObjs.get(c.id);
-      if (!o) { o = CC.makeCrateModel(); self.crateObjs.set(c.id, o); self.scene.add(o.group); }
+      if (!o) { o = CC.makeCrateModel(c.kind); self.crateObjs.set(c.id, o); self.scene.add(o.group); }
+      if (c.kind !== 'normal' && c.state !== 'carried') o.group.rotation.y = self.time * 1.2;
       o.group.position.set(c.x, c.y, c.z);
       o.chute.visible = c.state === 'falling';
       if (c.state === 'falling') o.group.rotation.z = Math.sin(self.time * 2 + c.id) * 0.08;
@@ -210,7 +236,7 @@
       var o = self.shotObjs.get(p.id);
       if (!o) { o = self.makeShot(p, world.teams[p.team]); self.shotObjs.set(p.id, o); self.scene.add(o); }
       o.position.set(p.x, p.y, p.z);
-      if (p.weapon === 'rocket') o.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
+      if (p.weapon === 'rocket' || p.weapon === 'sniper') o.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
     });
     this.shotObjs.forEach(function (o, id) {
       if (!seenS[id]) { self.scene.remove(o); if (o.material) o.material.dispose(); self.shotObjs.delete(id); }
@@ -238,13 +264,14 @@
     if (player) {
       this.ring.visible = this.arrow.visible = true;
       var pulse = 1 + Math.sin(this.time * 5) * 0.06;
-      this.ring.position.set(player.x, 0.05, player.z);
+      var ph = CC.heightAt(player.x, player.z);
+      this.ring.position.set(player.x, ph + 0.06, player.z);
       this.ring.scale.setScalar(pulse * Math.max(1, player.radius / 0.5));
-      this.arrow.position.set(player.x, player.height + (player.carrying ? 1.6 : 0.6) + Math.sin(this.time * 4) * 0.1, player.z);
+      this.arrow.position.set(player.x, ph + player.height + (player.carrying ? 1.6 : 0.6) + Math.sin(this.time * 4) * 0.1, player.z);
     } else this.ring.visible = this.arrow.visible = false;
     if (aim && player) {
       this.reticle.visible = true;
-      this.reticle.position.set(aim.x, 0.06, aim.z);
+      this.reticle.position.set(aim.x, CC.heightAt(aim.x, aim.z) + 0.08, aim.z);
     } else this.reticle.visible = false;
 
     this.updateFx(dt);
@@ -254,11 +281,12 @@
 
   Renderer.prototype.updateCamera = function (world, dt, player) {
     var target;
-    if (player) target = { x: player.x, z: player.z };
+    if (player) target = { x: player.x, z: player.z, y: CC.heightAt(player.x, player.z) };
     else { var hq = world.teams[0].hq; target = { x: hq.x, z: hq.z - 6 }; }
     var dist = 26 * this.zoom;
-    var want = new THREE.Vector3(target.x, dist, target.z + dist * 0.62);
-    var look = new THREE.Vector3(target.x, 0, target.z + 1.5);
+    var ty = target.y || 0;
+    var want = new THREE.Vector3(target.x, ty + dist, target.z + dist * 0.62);
+    var look = new THREE.Vector3(target.x, ty, target.z + 1.5);
     var k = Math.min(1, dt * 6);
     this.camPos.lerp(want, k);
     this.camLook.lerp(look, k);
@@ -290,6 +318,8 @@
       case 'grenade': geo = g.big; color = new THREE.Color(0x3e5530); break;
       case 'cannon': geo = g.big; color = new THREE.Color(0x2b2f36); break;
       case 'rocket': geo = g.rocket; color = new THREE.Color(0xd94b3b); break;
+      case 'sniper': geo = g.tracer; color = new THREE.Color(0xfff6c2); break;
+      case 'scatter': geo = g.pellet; color = new THREE.Color(0xffe08a); break;
       default: geo = g.small; color = light;
     }
     var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: color }));
@@ -321,20 +351,21 @@
   };
 
   Renderer.prototype.spawnExplosion = function (x, z, r) {
+    var gy = CC.heightAt(x, z);
     var ball = new THREE.Mesh(this.fxGeo.ball, new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false }));
-    ball.position.set(x, 0.6, z);
+    ball.position.set(x, gy + 0.6, z);
     this.addFx(ball, 0.45, function (o, t) {
       o.scale.setScalar(0.3 + t * r);
       o.material.opacity = 0.9 * (1 - t);
       o.material.color.setHex(t < 0.3 ? 0xfff1a8 : 0xff7a3d);
     });
     this.spawnRing(x, z, 0x3a2e22, r * 1.1);
-    for (var i = 0; i < 3; i++) this.spawnSmoke(x + (Math.random() - 0.5), 0.6, z + (Math.random() - 0.5));
+    for (var i = 0; i < 3; i++) this.spawnSmoke(x + (Math.random() - 0.5), gy + 0.6, z + (Math.random() - 0.5));
   };
 
   Renderer.prototype.spawnRing = function (x, z, color, r) {
     var ring = new THREE.Mesh(this.fxGeo.ring, new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.7, depthWrite: false }));
-    ring.position.set(x, 0.06, z);
+    ring.position.set(x, CC.heightAt(x, z) + 0.07, z);
     this.addFx(ring, 0.5, function (o, t) { o.scale.setScalar(0.2 + t * r); o.material.opacity = 0.7 * (1 - t); });
   };
 
@@ -353,11 +384,12 @@
   Renderer.prototype.spawnDebris = function (x, z, color, n) {
     for (var i = 0; i < n; i++) {
       var c = new THREE.Mesh(this.fxGeo.cube, new THREE.MeshBasicMaterial({ color: i % 3 ? color : 0x2b2f36, transparent: true }));
-      c.position.set(x, 1, z);
+      var floor = CC.heightAt(x, z) + 0.09;
+      c.position.set(x, floor + 1, z);
       var v = { x: (Math.random() - 0.5) * 6, y: 3 + Math.random() * 4, z: (Math.random() - 0.5) * 6 };
       this.addFx(c, 0.9, function (o, t, dt) {
         v.y -= 14 * dt;
-        o.position.x += v.x * dt; o.position.y = Math.max(0.09, o.position.y + v.y * dt); o.position.z += v.z * dt;
+        o.position.x += v.x * dt; o.position.y = Math.max(floor, o.position.y + v.y * dt); o.position.z += v.z * dt;
         o.rotation.x += dt * 8; o.rotation.y += dt * 6;
         o.material.opacity = 1 - t * t;
       });
@@ -380,8 +412,11 @@
         case 'hqDestroyed': this.spawnExplosion(e.x, e.z, 6); this.spawnDebris(e.x, e.z, world.teams[e.team].color, 24); break;
         case 'crateLand': this.spawnRing(e.x, e.z, 0xcbb98a, 1.6); break;
         case 'built': this.spawnRing(e.x, e.z, world.teams[e.team].color, 3.5); break;
+        case 'repaired': this.spawnRing(e.x, e.z, 0x4ade80, 9); break;
+        case 'armory': this.spawnRing(e.x, e.z, 0xfacc15, 2.5); break;
         case 'shot':
-          if (e.weapon === 'cannon' || e.weapon === 'rocket') this.spawnSpark(e.x, e.y, e.z, 0xffd27a);
+          if (e.weapon === 'cannon' || e.weapon === 'rocket' || e.weapon === 'sniper') this.spawnSpark(e.x, e.y, e.z, 0xffd27a);
+          if (e.weapon === 'cannon' && e.unit != null) { var tankObj = this.unitObjs.get(e.unit); if (tankObj) tankObj.recoil = 1; }
           break;
       }
     }

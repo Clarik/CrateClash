@@ -76,6 +76,8 @@
         case 'shot':
           if (!near) break;
           if (e.weapon === 'cannon' || e.weapon === 'rocket') { if (this.gate('boom1', 0.08)) this.noise(0.25, 0.3, 500); }
+          else if (e.weapon === 'sniper') { if (this.gate('rifle', 0.1)) { this.noise(0.12, 0.35, 2400); this.tone(1400, 0.1, 'sawtooth', 0.08, 0.3); } }
+          else if (e.weapon === 'scatter') { if (this.gate('scatter', 0.1)) this.noise(0.18, 0.4, 1500); }
           else if (e.weapon === 'grenade') { if (this.gate('nade', 0.08)) this.tone(300, 0.12, 'triangle', 0.15, 0.5); }
           else if (this.gate('pew', 0.05)) this.tone(e.team === 0 ? 880 : 640, 0.07, 'square', 0.06, 0.45);
           break;
@@ -85,6 +87,8 @@
         case 'stack': if (e.by === 0) this.tone(660, 0.1, 'triangle', 0.2, 1.3); break;
         case 'built': if (e.team === 0) { this.tone(523, 0.12, 'triangle', 0.25); var s = this; setTimeout(function () { s.tone(784, 0.18, 'triangle', 0.25); }, 110); } break;
         case 'hqDestroyed': this.noise(1.2, 0.7, 400); break;
+        case 'armory': if (e.team === 0) this.tone(440, 0.25, 'triangle', 0.22, 2); break;
+        case 'repaired': if (e.team === 0) this.tone(392, 0.35, 'sine', 0.25, 1.5); break;
       }
     }
   };

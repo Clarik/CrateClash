@@ -69,7 +69,16 @@
         case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
         case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
-        case 'outOfAmmo': if (world.playerUnitId === e.unit) this.notice('Out of rockets'); break;
+        case 'outOfAmmo': if (world.playerUnitId === e.unit) this.notice('Out of ammo, back to your ' + CC.WEAPONS[CC.UNIT_TYPES[(world.unitById(e.unit) || { type: 'trooper' }).type].weapon].name); break;
+        case 'armory':
+          if (e.team === 0) {
+            var gun = CC.WEAPONS[e.weapon];
+            if (world.playerUnitId === e.unit) this.notice('Armory crate: ' + gun.name + ' (' + gun.ammo + ' shots)');
+            else this.log('Your squad found a ' + esc(gun.name));
+          }
+          break;
+        case 'repaired': this.log(teamTag(t) + ' used a repair kit' + (e.team === 0 ? ': base fixed, ' + e.healed + ' units patched up' : '')); break;
+        case 'retreatWave': this.log(teamTag(t) + ' fell back from its attack'); break;
         case 'hqHit':
           if (e.team === 0 && world.time - (this.lastHqWarn || -99) > 8) { this.lastHqWarn = world.time; this.log('<b class="warn">Your base is under attack!</b>'); }
           break;
@@ -112,8 +121,9 @@
     this.unitEl.innerHTML =
       '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + '<span class="right dim">' + mates + ' in squad</span></div>' +
       '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
-      '<div>' + esc(w.name) + (u.weapon === 'rocket' ? ' · ' + u.ammo + ' left' : '') + '</div>' +
-      '<div class="dim">' + (u.carrying ? 'Carrying a crate (E to drop)' : (u.canCarry ? 'Hands free' : 'Cannot carry crates')) + '</div>';
+      '<div>' + esc(w.name) + (w.ammo ? ' · ' + u.ammo + ' left' : '') + '</div>' +
+      (CC.heightAt(u.x, u.z) > 1.2 ? '<div class="good">High ground: longer range, harder hits</div>' : '') +
+      '<div class="dim">' + (u.carrying ? (u.carrying.kind === 'repair' ? 'Carrying a repair kit (drop it on your pad)' : 'Carrying a crate (E to drop)') : (u.canCarry ? 'Hands free' : 'Cannot carry crates')) + '</div>';
   };
 
   Hud.prototype.drawPad = function (world) {

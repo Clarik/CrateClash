@@ -609,7 +609,7 @@
       u.ammo--;
       if (u.ammo <= 0) { u.weapon = u.baseWeapon; u.ammo = 0; this.emit('outOfAmmo', { unit: u.id, team: u.team }); }
     }
-    this.emit('shot', { weapon: p.weapon, team: u.team, x: sx, z: sz, y: sy });
+    this.emit('shot', { weapon: p.weapon, team: u.team, unit: u.id, x: p.x, z: p.z, y: p.y });
     return p;
   };
 
