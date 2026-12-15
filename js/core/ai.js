@@ -14,23 +14,44 @@
 
   var THINK = 0.3;     // team decisions
 
-  /** Team personalities: Red raids early and steals, Gold digs in with turrets and waits for a bigger push. */
+  /**
+   * Strategies (team personalities). Each changes when a team attacks, what it builds, how much it
+   * gathers and steals. edge: power advantage wanted before attacking; first: delay before the first
+   * attack (x difficulty); minWave: units needed for a wave; gather: share of carriers on crate duty;
+   * bias: build score multipliers by stack size; flank: attack from the side and pick on hurt bases.
+   */
   var STYLES = {
-    raider: { name: 'raider', edge: 0.9, steal: 1.5, turret: 0.6, minWave: 4 },
-    builder: { name: 'builder', edge: 1.15, steal: 0.7, turret: 1.8, minWave: 5 },
-    balanced: { name: 'balanced', edge: 1, steal: 1, turret: 1, minWave: 4 }
+    balanced: { key: 'balanced', name: 'Balanced', edge: 1, steal: 1, turret: 1, minWave: 4, first: 1, gather: 0.6, bias: {},
+      about: 'a bit of everything' },
+    rusher: { key: 'rusher', name: 'Rusher', edge: 0.85, steal: 1.4, turret: 0.5, minWave: 3, first: 0.65, gather: 0.5, bias: { 2: 1.4, 3: 1.1, 6: 0.6 },
+      about: 'attacks early and often with cheap troopers' },
+    turtle: { key: 'turtle', name: 'Turtle', edge: 1.3, steal: 0.6, turret: 2.2, minWave: 6, first: 1.4, gather: 0.6, bias: { 4: 1.2, 5: 1.3, 6: 1.1 },
+      about: 'digs in behind turrets, then hits hard' },
+    hoarder: { key: 'hoarder', name: 'Hoarder', edge: 1.1, steal: 3, turret: 0.8, minWave: 5, first: 1.1, gather: 0.8, bias: { 4: 1.2, 6: 1.4 },
+      about: 'grabs every crate and raids enemy pads' },
+    tanker: { key: 'tanker', name: 'Armored', edge: 1.05, steal: 1, turret: 0.7, minWave: 4, first: 1.15, gather: 0.6, bias: { 1: 1.3, 2: 0.7, 6: 2.2 },
+      about: 'saves up for tanks and rockets' },
+    flanker: { key: 'flanker', name: 'Flanker', edge: 0.95, steal: 1, turret: 0.8, minWave: 4, first: 0.9, gather: 0.6, bias: { 3: 1.3 }, flank: true,
+      about: 'swings round the side and picks on weakened bases' }
   };
+  STYLES.raider = STYLES.rusher;   // older names
+  STYLES.builder = STYLES.turtle;
   CC.AI_STYLES = STYLES;
+  CC.STRATEGY_KEYS = ['balanced', 'rusher', 'turtle', 'hoarder', 'tanker', 'flanker'];
 
   var AI = {};
 
   AI.init = function (world) {
     world.teams.forEach(function (t) {
       var style = STYLES[t.style] || STYLES.balanced;
+      t.strategy = style.key;
       t.brain = {
         thinkT: world.rng.next() * THINK,
         mode: 'build',
         style: style,
+        temper: world.rng.range(0.92, 1.1), // a little boldness or caution of its own each match
+        adapt: 'steady',                    // steady, press, dig in, rebuild: changes with how the match goes
+        failedWaves: 0,
         targetSize: 2,
         attackTeam: null,
         threat: null,
@@ -40,6 +61,48 @@
         stealChance: CC.clamp(world.difficulty.steal * style.steal, 0, 0.9)
       };
     });
+  };
+
+  /** Edge wanted before attacking, after strategy, difficulty, mood and how the match is going. */
+  function wantedEdge(world, b) {
+    var e = b.style.edge * world.difficulty.attackEdge * b.temper;
+    if (b.adapt === 'press') e *= 0.8;
+    else if (b.adapt === 'dig in') e *= 1.3;
+    else if (b.adapt === 'rebuild') e *= 1.15;
+    if (world.overtime) e *= 0.7;
+    return e;
+  }
+
+  /**
+   * Read how the match is going and shift posture: press when far ahead, dig in when the base is hurt,
+   * rebuild when the army is much smaller than the enemies'. After two failed waves in a row the team
+   * drops its strategy for another one.
+   */
+  AI.adapt = function (world, team, s) {
+    var b = team.brain;
+    var hqFrac = team.hq.hp / team.hq.maxHp;
+    var strongest = 0, avg = 0;
+    s.enemies.forEach(function (en) { strongest = Math.max(strongest, en.army); avg += en.army; });
+    avg = s.enemies.length ? avg / s.enemies.length : 0;
+    var mood = 'steady';
+    if (hqFrac < 0.45) mood = 'dig in';
+    else if (s.own > strongest * 1.6 && s.own > 80 && hqFrac > 0.6) mood = 'press';
+    else if (avg > 60 && s.own < avg * 0.6) mood = 'rebuild';
+    // a new mood has to hold for a few seconds before the team acts on it, so it doesn't flip back and forth
+    if (mood !== b.moodWant) { b.moodWant = mood; b.moodSince = world.time; }
+    if (mood !== b.adapt && world.time - b.moodSince >= 8) {
+      b.adapt = mood;
+      world.emit('adapt', { team: team.id, mood: mood });
+    }
+    if (b.failedWaves >= 2) {
+      var options = CC.STRATEGY_KEYS.filter(function (k) { return k !== b.style.key; });
+      var next = STYLES[options[Math.floor(world.rng.next() * options.length)]];
+      b.style = next;
+      team.strategy = next.key;
+      b.stealChance = CC.clamp(world.difficulty.steal * next.steal, 0, 0.9);
+      b.failedWaves = 0;
+      world.emit('strategy', { team: team.id, strategy: next.key });
+    }
   };
 
   /** Does this team's squad run on the AI brain? (AI teams always; you only in autoPlayer mode.) */
@@ -125,17 +188,41 @@
    */
   AI.chooseAttackTeam = function (world, team, sized) {
     var s = sized || AI.sizeUp(world, team);
+    var b = team.brain || { style: STYLES.balanced };
     var best = null, bestScore = Infinity;
+    // the team with by far the biggest army is everyone's problem: AI teams gang up on a runaway leader
+    var armies = world.teams.filter(function (t) { return t.alive; }).map(function (t) {
+      var a = 0; world.teamUnits(t.id, true).forEach(function (u) { a += AI.power(u); }); return { id: t.id, a: a };
+    });
+    var leader = null;
+    armies.forEach(function (x) {
+      var others = armies.filter(function (y) { return y !== x; });
+      var mean = others.reduce(function (m, y) { return m + y.a; }, 0) / Math.max(1, others.length);
+      if (x.a > 120 && x.a > mean * 1.6) leader = x.id;
+    });
     s.enemies.forEach(function (en) {
-      var score = (en.defense + 25) * (0.45 + en.hqFrac * 0.55) * (0.7 + en.dist / 100) * world.rng.range(0.9, 1.1);
+      var hurt = b.style.flank ? (0.25 + en.hqFrac * 0.75) : (0.45 + en.hqFrac * 0.55);
+      var score = (en.defense + 25) * hurt * (0.7 + en.dist / 100) * world.rng.range(0.9, 1.1);
       if (en.isPlayer) score *= 0.95;
+      if (en.id === leader) score *= 0.7;
       if (score < bestScore) { bestScore = score; best = en; }
     });
     return best ? best.id : null;
   };
 
-  AI.rallyPoint = function (team) {
-    return { x: team.pad.x + team.dir.x * 7, z: team.pad.z + team.dir.z * 7 };
+  /** Where a wave gathers before it pushes in. Flankers gather off to the side nearer their target. */
+  AI.rallyPoint = function (team, world) {
+    var p = { x: team.pad.x + team.dir.x * 7, z: team.pad.z + team.dir.z * 7 };
+    var b = team.brain;
+    if (world && b && b.style.flank && b.attackTeam != null) {
+      var t = world.teams[b.attackTeam].hq;
+      var dx = t.x - p.x, dz = t.z - p.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
+      // a point to one side of the straight line, about a third of the way there
+      var side = (team.id % 2 ? 1 : -1) * 9;
+      var fx = p.x + dx * 0.35 - dz / len * side, fz = p.z + dz * 0.35 + dx / len * side;
+      if (!world.grid.isBlocked(fx, fz) && Math.abs(fx) < CC.WORLD.half - 3 && Math.abs(fz) < CC.WORLD.half - 3) return { x: fx, z: fz };
+    }
+    return p;
   };
 
   // ------------------------------------------------------------ what to build
@@ -160,7 +247,11 @@
       scores[6] = world.time < 60 ? 0 : 0.4 + sh.heavy * 1.8 + sh.structure * 0.8;
     }
     if (noRocket) scores[1] = (full ? 2.2 : 0.2) + sh.heavy * 1.6 + sh.structure * 0.5;
-    if (freeSlot) scores[5] = 0.25 * b.style.turret + Math.min(1.5, (b.threatPower || 0) / 120) * b.style.turret;
+    var turret = b.style.turret * (b.adapt === 'dig in' ? 2 : 1);
+    if (freeSlot) scores[5] = 0.25 * turret + Math.min(1.5, (b.threatPower || 0) / 120) * turret;
+    var bias = b.style.bias || {};
+    for (var k in bias) scores[k] *= bias[k];
+    if (b.adapt === 'rebuild') scores[2] *= 1.3;
     if (world.time < 60) { scores[4] = scores[6] = 0; scores[5] *= 0.3; }
     return scores;
   };
@@ -239,7 +330,7 @@
     var wantGather;
     if (threat) wantGather = 1;
     else if (b.mode === 'attack') wantGather = Math.min(2, carriers.length);
-    else wantGather = Math.max(1, Math.ceil(carriers.length * 0.6));
+    else wantGather = Math.max(1, Math.ceil(carriers.length * (b.style.gather || 0.6)));
 
     // keep the current gatherers when we can, so units do not flip roles every tick
     var sorted = carriers.filter(function (u) { return u !== builder; }).sort(function (a, c) {
@@ -284,10 +375,12 @@
     var b = team.brain;
     // one-on-one: the AI has no other team to distract it and gets half the crates, so it waits longer and wants a bigger edge
     var duel = world.teams.length === 2;
-    var edge = b.style.edge * world.difficulty.attackEdge * (duel ? 1.1 : 1);
+    AI.adapt(world, team, s);
+    var edge = wantedEdge(world, b) * (duel ? 1.1 : 1);
     if (b.mode === 'build') {
-      var firstAttack = (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) * (duel ? 1.8 : 1);
-      if (world.time < firstAttack || mobile.length < b.style.minWave + (duel ? 1 : 0)) return;
+      var firstAttack = (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) * (b.style.first || 1) * (duel ? 1.8 : 1);
+      var minWave = b.style.minWave + (duel ? 1 : 0) - (b.adapt === 'press' ? 1 : 0);
+      if (world.time < firstAttack || mobile.length < minWave) return;
       if (world.time - b.lastAttackEnd < 12) return; // regroup a moment after a wave
       var target = AI.chooseAttackTeam(world, team, s);
       if (target == null) return;
@@ -308,11 +401,12 @@
     b.rallyT += THINK;
     var attackers = mobile.filter(function (u) { return u.role === 'attack'; });
     if (b.attackTeam == null || !world.teams[b.attackTeam].alive) {
+      b.failedWaves = 0; // a base fell: the plan works
       b.attackTeam = AI.chooseAttackTeam(world, team, s);
       if (b.attackTeam == null) { b.mode = 'build'; return; }
     }
     if (b.wave === 'rally') {
-      var rp = AI.rallyPoint(team);
+      var rp = AI.rallyPoint(team, world);
       var ready = attackers.filter(function (u) { return CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
       if (b.rallyT > 14 || (attackers.length > 0 && ready >= attackers.length * 0.7)) b.wave = 'go';
     }
@@ -332,6 +426,7 @@
       if (ours < theirs * 0.6 && !nearlyDown) callOff = 'losing';
     }
     if (callOff) {
+      if (callOff === 'losing') b.failedWaves++;
       b.mode = 'build';
       b.wave = null;
       b.lastAttackEnd = world.time;
@@ -588,7 +683,7 @@
         var hq = tt.hq;
         if (b.wave === 'rally' && aiControlled(world, team)) {
           if (engage(world, u, 8)) return;
-          var rp = AI.rallyPoint(team);
+          var rp = AI.rallyPoint(team, world);
           world.setMove(u, rp.x, rp.z, 2.5);
           return;
         }

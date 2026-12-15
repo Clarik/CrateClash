@@ -31,10 +31,10 @@
       aiTeams: 2,            // AI opponents, 1 to 3
       difficulty: 'normal',
       teams: [
-        { name: '', color: 'blue' },
-        { name: '', color: 'red' },
-        { name: '', color: 'gold' },
-        { name: '', color: 'green' }
+        { name: '', color: 'blue', strategy: 'random' },
+        { name: '', color: 'red', strategy: 'random' },
+        { name: '', color: 'gold', strategy: 'random' },
+        { name: '', color: 'green', strategy: 'random' }
       ]
     };
   };
@@ -70,7 +70,8 @@
         }
       }
       used[key] = true;
-      out.teams.push({ name: CC.cleanName(t.name), color: key });
+      var strat = CC.AI_STYLES && CC.AI_STYLES[t.strategy] ? CC.AI_STYLES[t.strategy].key : 'random';
+      out.teams.push({ name: CC.cleanName(t.name), color: key, strategy: strat });
     }
     return out;
   };
@@ -87,22 +88,26 @@
    * Team definitions for World from a setup: the first team plus 1 to 3 AI teams, on the map's base spots
    * for that many teams. In watch mode the first team is an AI team too.
    */
-  CC.makeTeams = function (setup, mapKey) {
+  CC.makeTeams = function (setup, mapKey, rand) {
+    rand = rand || Math.random;
     var s = CC.normalizeSetup(setup);
     var count = 1 + s.aiTeams;
     var spots = CC.baseSpots(mapKey || (s.map !== 'random' ? s.map : 'hills'), count);
     var out = [];
     for (var i = 0; i < count; i++) {
-      var slot = CC.TEAMS[i] || {};
       var c = colorByKey(s.teams[i].color);
+      var playing = i === 0 && s.mode === 'play';
+      var strat = s.teams[i].strategy;
+      if (playing) strat = 'balanced'; // only matters when the game plays your squad for you
+      else if (strat === 'random') strat = CC.STRATEGY_KEYS[Math.min(CC.STRATEGY_KEYS.length - 1, Math.floor(rand() * CC.STRATEGY_KEYS.length))];
       out.push({
         id: i,
         name: s.teams[i].name || c.name,
         color: c.hex,
         css: css(c.hex),
-        isPlayer: i === 0 && s.mode === 'play',
+        isPlayer: playing,
         base: { x: spots[i][0], z: spots[i][1] },
-        style: (count === 2 && i === 1) || !slot.style ? 'balanced' : slot.style
+        style: strat
       });
     }
     return out;

@@ -28,6 +28,8 @@
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
   CC.AI_ATTACK_AFTER = 100;   // AI teams do not launch attacks before this time (Normal; see DIFFICULTY.firstAttack)
   CC.START_UNITS = 4;
+  CC.OVERTIME = 600;          // watched matches: after 10 minutes every base crumbles ...
+  CC.OVERTIME_DECAY = 6;      // ... by this many hp a second, so every match ends
   CC.REPAIR_CHANCE = 0.1;     // share of dropped crates that are repair kits
   CC.ARMORY_CHANCE = 0.08;    // ... and armory crates, which hand the unit that grabs them a special gun
   CC.REPAIR_HQ = 300;         // a repair kit dropped on your own pad fixes this much of your base

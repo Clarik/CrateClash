@@ -16,6 +16,9 @@
     this.result = null;              // 'win' | 'lose' | null
     this.autoPlayer = !!opts.autoPlayer; // AI also drives the player's unit (tests, demo)
     this.noAI = !!opts.noAI;         // freeze all AI (tests)
+    this.spectator = !!opts.spectator; // nobody plays: every team is AI and you watch
+    this.winner = null;              // spectator matches: id of the last team standing (null for a draw)
+    this.overtime = false;
     this.difficultyKey = CC.DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal';
     this.difficulty = CC.DIFFICULTY[this.difficultyKey];
     this.crateTimer = CC.CRATE_INTERVAL;
@@ -29,8 +32,15 @@
 
     var self = this;
     // opts.teams: team definitions from the setup screen (CC.makeTeams); defaults to the three standard teams
-    var defs = opts.teams && opts.teams.length >= 2 ? opts.teams : CC.makeTeams(CC.defaultSetup(), this.mapKey);
-    this.teams = defs.map(function (t, i) { return self.makeTeam(Object.assign({}, t, { id: i, isPlayer: i === 0 })); });
+    var defs = opts.teams;
+    if (!defs || defs.length < 2) {
+      // the standard three-team match with fixed strategies, so tests and demos repeat exactly
+      var std = CC.defaultSetup();
+      std.mode = this.spectator ? 'watch' : 'play';
+      std.teams[0].strategy = 'balanced'; std.teams[1].strategy = 'rusher'; std.teams[2].strategy = 'turtle';
+      defs = CC.makeTeams(std, this.mapKey);
+    }
+    this.teams = defs.map(function (t, i) { return self.makeTeam(Object.assign({}, t, { id: i, isPlayer: i === 0 && !self.spectator })); });
     this.solids = this.obstacles.concat(this.teams.map(function (t) { return t.hq; }));
     this.grid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_INFLATE);
 
@@ -38,7 +48,7 @@
     this.teams.forEach(function (t) {
       for (var i = 0; i < startUnits; i++) self.spawnAtBase(t, 'trooper');
     });
-    var mine = this.teamUnits(0, true);
+    var mine = this.spectator ? [] : this.teamUnits(0, true);
     this.playerUnitId = mine.length ? mine[0].id : null;
 
     var startCrates = opts.startCrates != null ? opts.startCrates : CC.START_CRATES;
@@ -313,7 +323,7 @@
       if (!ok) continue;
       if (!kind) {
         var roll = this.rng.next();
-        kind = roll < CC.REPAIR_CHANCE ? 'repair' : (roll < CC.REPAIR_CHANCE + CC.ARMORY_CHANCE ? 'armory' : 'normal');
+        kind = roll < CC.REPAIR_CHANCE && !this.overtime ? 'repair' : (roll < CC.REPAIR_CHANCE + CC.ARMORY_CHANCE ? 'armory' : 'normal');
       }
       var crate = { id: this.nextId++, kind: kind, x: x, y: CC.CRATE_DROP_HEIGHT, z: z, state: 'falling', vy: -CC.CRATE_FALL_SPEED, carrier: null, padTeam: null };
       this.crates.push(crate);
@@ -862,6 +872,7 @@
 
   /** Tab: take control of the next unit in your squad. */
   World.prototype.cyclePlayerUnit = function () {
+    if (this.spectator) return null;
     var mine = this.teamUnits(0, true);
     if (!mine.length) return null;
     var idx = -1;
@@ -880,7 +891,7 @@
   };
 
   World.prototype.setSquadOrder = function (order) {
-    if (CC.ORDERS.indexOf(order) < 0) return false;
+    if (this.spectator || CC.ORDERS.indexOf(order) < 0) return false;
     this.teams[0].squadOrder = order;
     this.emit('order', { order: order });
     return true;
@@ -920,13 +931,16 @@
         }
       }
     }
-    if (!this.teams[0].alive) this.result = 'lose';
+    if (this.spectator) {
+      var standing = this.teams.filter(function (t) { return t.alive; });
+      if (standing.length <= 1) { this.result = 'over'; this.winner = standing.length ? standing[0].id : null; }
+    } else if (!this.teams[0].alive) this.result = 'lose';
     else {
       var others = 0;
       for (var j = 1; j < this.teams.length; j++) if (this.teams[j].alive) others++;
       if (others === 0) this.result = 'win';
     }
-    if (this.result) this.emit('gameOver', { result: this.result });
+    if (this.result) this.emit('gameOver', { result: this.result, winner: this.winner });
   };
 
   /** A team with only a few units left gets a free trooper from its HQ every so often. */
@@ -983,10 +997,14 @@
       this.updateReinforcements(this.teams[i], dt);
     }
     this.updateBaseHealing(dt);
+    if (this.spectator && this.time >= CC.OVERTIME) {
+      if (!this.overtime) { this.overtime = true; this.emit('overtime', {}); }
+      for (i = 0; i < this.teams.length; i++) if (this.teams[i].alive) this.teams[i].hq.hp -= CC.OVERTIME_DECAY * dt;
+    }
 
     var last = this.unitById(this.playerUnitId);
     this.units = this.units.filter(function (x) { return x.alive; });
-    if (this.teams[0].alive && !this.playerUnit()) {
+    if (!this.spectator && this.teams[0].alive && !this.playerUnit()) {
       var mine = this.teamUnits(0, true);
       if (mine.length) {
         mine.sort(function (a, b) {
