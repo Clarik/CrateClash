@@ -45,6 +45,25 @@ function key(k, down) { (listeners[down ? 'keydown' : 'keyup'] || []).forEach(fu
 var t = 0;
 function frames(n, each) { for (var i = 0; i < n; i++) { t += 16.7; var q = rafQ; rafQ = []; q.forEach(function (f) { f(t); }); if (each) each(i); } }
 frames(5);
+if (process.argv[4] === 'setup') {
+  // use the title screen's team setup: rename, recolour, one rival, hard AI, and check typing does not steer the game
+  var box = document.getElementById('setup');
+  var rows = box.children.slice(0, 3), opts = box.children[3];
+  var nameBox = rows[0].children[1];
+  nameBox.value = 'Crate Crew';
+  nameBox.fire('input');
+  key('e', true);
+  (listeners.keydown || []).forEach(function (f) { f({ key: 'r', target: nameBox, preventDefault: noop, repeat: false }); });
+  rows[0].children[2].children[3].fire('click');   // green
+  rows[1].children[2].children[3].fire('click');   // AI 1 asks for green too: swaps, you get red
+  opts.children[1].fire('click');                   // 1 AI team
+  opts.children[6].fire('click');                   // Hard
+  var saved = JSON.parse(store['crateclash.setup']);
+  if (saved.aiTeams !== 1 || saved.difficulty !== 'hard' || saved.teams[0].name !== 'Crate Crew' ||
+      saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green') throw new Error('setup not saved: ' + store['crateclash.setup']);
+  if (!rows[2].classList.contains('off')) throw new Error('third team row should be greyed out');
+  console.log('setup ' + store['crateclash.setup']);
+}
 document.getElementById('startBtn').fire('click');
 var canvas = document.getElementById('game');
 canvas.fire('mousemove', { clientX: 700, clientY: 300 }); canvas.fire('mouseenter');

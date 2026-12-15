@@ -20,29 +20,26 @@
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; }
 
-  var difficulty = store('crateclash.difficulty') || 'normal';
-  if (!CC.DIFFICULTY[difficulty]) difficulty = 'normal';
-  var diffBtns = Array.prototype.slice.call(document.querySelectorAll('#difficulty button'));
-  function showDifficulty() {
-    diffBtns.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-diff') === difficulty); });
-  }
-  diffBtns.forEach(function (b) {
-    b.addEventListener('click', function (e) {
-      e.currentTarget.blur();
-      var d = b.getAttribute('data-diff');
-      if (!CC.DIFFICULTY[d]) return;
-      difficulty = d;
-      store('crateclash.difficulty', difficulty);
-      showDifficulty();
-      if (!started) newGame();
-    });
+  // team setup: names, colours, AI teams, difficulty. Older saves kept only the difficulty.
+  var setup;
+  try { setup = JSON.parse(store('crateclash.setup') || 'null'); } catch (e) { setup = null; }
+  if (!setup) { setup = CC.defaultSetup(); setup.difficulty = store('crateclash.difficulty') || 'normal'; }
+  setup = CC.normalizeSetup(setup);
+  new CC.SetupScreen(document.getElementById('setup'), setup, function (s) {
+    setup = s;
+    store('crateclash.setup', JSON.stringify(s));
+    if (!started) newGame(); // the arena behind the title shows the new colours
   });
-  showDifficulty();
 
   function newGame() {
-    world = new CC.World({ difficulty: difficulty });
+    world = new CC.World({ difficulty: setup.difficulty, teams: CC.makeTeams(setup) });
     renderer.build(world);
     hud.reset();
+    var docEl = document.documentElement;
+    if (docEl && docEl.style && docEl.style.setProperty) {
+      docEl.style.setProperty('--team', world.teams[0].css);
+      docEl.style.setProperty('--team-ink', setup.teams[0].color === 'white' ? '#11161d' : '#fff');
+    }
     ended = false;
     acc = 0;
     endOv.classList.add('hidden');
@@ -86,6 +83,7 @@
   });
   window.addEventListener('keydown', function (e) {
     sound.unlock();
+    if (CC.typing(e)) return;
     if (e.key.toLowerCase() === 'm') {
       var muted = sound.toggle();
       hud.notice(muted ? 'Sound off' : 'Sound on');
@@ -109,7 +107,7 @@
     var mins = Math.floor(world.time / 60), secs = Math.floor(world.time % 60);
     document.getElementById('endTitle').textContent = result === 'win' ? 'Victory!' : 'Defeat';
     document.getElementById('endText').textContent = result === 'win'
-      ? 'Both enemy bases are rubble. Your crew stacked its way to the top.'
+      ? (world.teams.length > 2 ? 'Every enemy base is rubble.' : 'The enemy base is rubble.') + ' Your crew stacked its way to the top.'
       : 'Your base fell. Stack faster next time!';
     document.getElementById('endStats').textContent =
       world.difficulty.name + ' AI · time ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' · built ' + t.stats.built + ' · knocked out ' + t.stats.kills + ' · lost ' + t.stats.lost;

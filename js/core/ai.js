@@ -282,9 +282,12 @@
   /** Build up, attack, or call an attack off, from the size-up. */
   AI.strategy = function (world, team, mobile, s) {
     var b = team.brain;
-    var edge = b.style.edge * world.difficulty.attackEdge;
+    // one-on-one: the AI has no other team to distract it and gets half the crates, so it waits longer and wants a bigger edge
+    var duel = world.teams.length === 2;
+    var edge = b.style.edge * world.difficulty.attackEdge * (duel ? 1.1 : 1);
     if (b.mode === 'build') {
-      if (world.time < (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) || mobile.length < b.style.minWave) return;
+      var firstAttack = (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) * (duel ? 1.8 : 1);
+      if (world.time < firstAttack || mobile.length < b.style.minWave + (duel ? 1 : 0)) return;
       if (world.time - b.lastAttackEnd < 12) return; // regroup a moment after a wave
       var target = AI.chooseAttackTeam(world, team, s);
       if (target == null) return;

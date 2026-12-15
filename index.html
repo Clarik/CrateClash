@@ -21,7 +21,7 @@
     <div id="hints" class="panel">
       <button id="hintsClose" title="Hide (H)">×</button>
       <h3>How to play</h3>
-      <p>Grab crates that drop into the arena and stack them on your <b>pad</b> (the ringed circle in front of your base). Stand on the pad and press <span class="key">B</span>: the number of crates decides what you get. Destroy both enemy bases to win.</p>
+      <p>Grab crates that drop into the arena and stack them on your <b>pad</b> (the ringed circle in front of your base). Stand on the pad and press <span class="key">B</span>: the number of crates decides what you get. Destroy every enemy base to win.</p>
       <table>
         <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></td><td>Move</td></tr>
         <tr><td>Mouse · Left click</td><td>Aim · shoot (hold)</td></tr>
@@ -39,15 +39,12 @@
   <div id="title" class="overlay">
     <div class="card">
       <h1>Crate <span>Clash</span></h1>
-      <p>Lead a squad of little robots. Stack crates on your pad to build troopers, grenadiers, heavies, turrets and tanks. Two AI teams want the same crates.</p>
+      <p>Lead a squad of little robots. Stack crates on your pad to build troopers, grenadiers, heavies, turrets and tanks. Rival AI teams want the same crates. Pick your colours and names below.</p>
       <div class="recipes">
         <div><b>1</b> Rocket Launcher</div><div><b>2</b> Trooper</div><div><b>3</b> Grenadier</div>
         <div><b>4</b> Heavy</div><div><b>5</b> Turret</div><div><b>6</b> Tank</div>
       </div>
-      <div id="difficulty" class="choice">
-        <span class="dim">AI:</span>
-        <button data-diff="easy" class="ghost">Easy</button><button data-diff="normal" class="ghost">Normal</button><button data-diff="hard" class="ghost">Hard</button>
-      </div>
+      <div id="setup" class="choice"></div>
       <button id="startBtn">Start <span class="key">Enter</span></button>
     </div>
   </div>
@@ -70,6 +67,7 @@
   <script src="js/vendor/three.min.js"></script>
   <script src="js/core/util.js"></script>
   <script src="js/core/data.js"></script>
+  <script src="js/core/setup.js"></script>
   <script src="js/core/terrain.js"></script>
   <script src="js/core/pathfind.js"></script>
   <script src="js/core/world.js"></script>
@@ -79,6 +77,7 @@
   <script src="js/ui/input.js"></script>
   <script src="js/ui/sound.js"></script>
   <script src="js/ui/hud.js"></script>
+  <script src="js/ui/setup-screen.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

@@ -7,3 +7,9 @@ test('browser code runs headless: start, move, carry, build, orders, pause, two 
   var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '120'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   assert.match(out, /OK\s*$/);
 });
+
+test('team setup: rename, recolour, one AI team, hard AI, then two minutes of play', function () {
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '120', 'setup'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(out, /setup \{/);
+  assert.match(out, /OK\s*$/);
+});

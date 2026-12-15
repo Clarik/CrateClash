@@ -3,6 +3,12 @@
   'use strict';
   var CC = root.CC || (root.CC = {});
 
+  /** True when a key press is going into a text box (team names), so game keys leave it alone. */
+  CC.typing = function (e) {
+    var t = e && e.target;
+    return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+  };
+
   function Input(canvas, actions) {
     this.canvas = canvas;
     this.actions = actions;      // { name: function } called on key presses
@@ -12,6 +18,7 @@
     var self = this;
 
     window.addEventListener('keydown', function (e) {
+      if (CC.typing(e)) return;
       var k = e.key.toLowerCase();
       if (e.key === 'Tab') e.preventDefault();
       if (k === ' ' || k.indexOf('arrow') === 0) e.preventDefault();

@@ -42,10 +42,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #padCard .strip { margin-top: 5px; }
 #padCard .recipe { display: inline-block; padding: 2px 7px; margin: 1px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #b7c0cc; font-size: 12px; }
 #padCard .recipe b { color: #fff; }
-#padCard .recipe.on { background: #3b82f6; color: #fff; }
+#padCard .recipe.on { background: var(--team, #3b82f6); color: var(--team-ink, #fff); }
 #orders { right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
 #orders button { background: rgba(255,255,255,0.08); color: #e7ecf2; border: 1px solid transparent; border-radius: 7px; padding: 5px 9px; text-align: left; font-size: 13px; cursor: pointer; }
-#orders button.on { background: #3b82f6; color: #fff; border-color: rgba(255,255,255,0.4); }
+#orders button.on { background: var(--team, #3b82f6); color: var(--team-ink, #fff); border-color: rgba(255,255,255,0.4); }
 
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(15, 25, 40, 0.45); }
 .card { background: rgba(20, 27, 38, 0.92); padding: 26px 32px; border-radius: 16px; max-width: 520px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,0.35); }
@@ -62,3 +62,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .recipes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 14px 0 6px; font-size: 13px; }
 .recipes div { background: rgba(255,255,255,0.08); border-radius: 8px; padding: 6px; }
 .recipes b { color: #f5a524; margin-right: 4px; }
+#setup { margin: 14px auto 4px; text-align: left; display: inline-block; }
+.teamRow { display: flex; align-items: center; gap: 8px; margin: 6px 0; transition: opacity .2s; }
+.teamRow.off { opacity: 0.3; pointer-events: none; }
+.teamLabel { width: 70px; font-size: 13px; color: #9aa6b6; }
+.teamName { width: 120px; background: rgba(255,255,255,0.08); color: #e7ecf2; border: 2px solid #3b82f6; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 14px; }
+.teamName:focus { outline: none; background: rgba(255,255,255,0.14); }
+.swatches { display: flex; gap: 4px; }
+.card .swatch { margin: 0; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.card .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.25); }
+.card .swatch.taken { opacity: 0.35; }
+.setupOpts { margin-top: 8px; text-align: center; }
+.setupOpts .gap { margin-left: 10px; }

@@ -1,0 +1,117 @@
+/* Crate Clash - the team setup on the title screen: names, colours, how many AI teams, AI difficulty. */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+
+  /**
+   * Builds the setup controls inside container. onChange(setup) runs after every change with a cleaned-up setup.
+   * Picking a colour another team already wears swaps the two teams' colours.
+   */
+  function SetupScreen(container, setup, onChange) {
+    this.box = container;
+    this.setup = CC.normalizeSetup(setup);
+    this.onChange = onChange;
+    this.build();
+  }
+
+  function node(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  SetupScreen.prototype.build = function () {
+    var self = this;
+    this.box.innerHTML = '';
+    this.rows = [];
+    var labels = ['You', 'AI team 1', 'AI team 2'];
+    for (var i = 0; i < 3; i++) this.rows.push(this.makeRow(i, labels[i]));
+
+    var opts = node('div', 'setupOpts');
+    opts.appendChild(node('span', 'dim', 'Rivals:'));
+    this.countBtns = [1, 2].map(function (n) {
+      var b = node('button', 'ghost', n === 1 ? '1 AI team' : '2 AI teams');
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.aiTeams = n; self.changed(); });
+      opts.appendChild(b);
+      return b;
+    });
+    opts.appendChild(node('span', 'dim gap', 'AI:'));
+    this.diffBtns = ['easy', 'normal', 'hard'].map(function (d) {
+      var b = node('button', 'ghost', CC.DIFFICULTY[d].name);
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.difficulty = d; self.changed(); });
+      opts.appendChild(b);
+      return b;
+    });
+    this.box.appendChild(opts);
+    this.show();
+  };
+
+  SetupScreen.prototype.makeRow = function (i, label) {
+    var self = this;
+    var row = node('div', 'teamRow');
+    row.appendChild(node('span', 'teamLabel', label));
+    var name = node('input', 'teamName');
+    name.type = 'text';
+    name.maxLength = CC.NAME_MAX;
+    name.spellcheck = false;
+    name.setAttribute('aria-label', label + ' name');
+    name.addEventListener('input', function () {
+      self.setup.teams[i].name = name.value;
+      self.changed(true);
+    });
+    name.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Escape') name.blur(); });
+    row.appendChild(name);
+    var sw = node('div', 'swatches');
+    var swatches = CC.TEAM_COLORS.map(function (c) {
+      var b = node('button', 'swatch');
+      b.title = c.name;
+      b.setAttribute('aria-label', label + ': ' + c.name);
+      b.style.background = '#' + ('000000' + c.hex.toString(16)).slice(-6);
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.pickColor(i, c.key); });
+      sw.appendChild(b);
+      return { key: c.key, el: b };
+    });
+    row.appendChild(sw);
+    this.box.appendChild(row);
+    return { el: row, name: name, swatches: swatches };
+  };
+
+  /** Give team i the colour; a team already wearing it takes team i's old colour. */
+  SetupScreen.prototype.pickColor = function (i, key) {
+    var teams = this.setup.teams;
+    var old = teams[i].color;
+    for (var j = 0; j < teams.length; j++) if (j !== i && teams[j].color === key) teams[j].color = old;
+    teams[i].color = key;
+    this.changed();
+  };
+
+  SetupScreen.prototype.changed = function (typing) {
+    // while typing, the box keeps what was typed; the cleaned name is what the game uses
+    this.setup = CC.normalizeSetup(this.setup);
+    this.show(typing);
+    if (this.onChange) this.onChange(this.setup);
+  };
+
+  SetupScreen.prototype.show = function (typing) {
+    var s = this.setup;
+    this.rows.forEach(function (r, i) {
+      var t = s.teams[i];
+      var c = CC.colorByKey(t.color);
+      if (!typing) r.name.value = t.name;
+      r.name.placeholder = c.name;
+      r.name.style.borderColor = '#' + ('000000' + c.hex.toString(16)).slice(-6);
+      r.el.classList.toggle('off', i > s.aiTeams);
+      r.swatches.forEach(function (w) {
+        w.el.classList.toggle('on', w.key === t.color);
+        var taken = s.teams.some(function (o, j) { return j !== i && j <= s.aiTeams && o.color === w.key; });
+        w.el.classList.toggle('taken', taken);
+      });
+    });
+    this.countBtns.forEach(function (b, k) { b.classList.toggle('on', k + 1 === s.aiTeams); });
+    var keys = ['easy', 'normal', 'hard'];
+    this.diffBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.difficulty); });
+  };
+
+  CC.SetupScreen = SetupScreen;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

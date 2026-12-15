@@ -26,7 +26,9 @@
     });
 
     var self = this;
-    this.teams = CC.TEAMS.map(function (t) { return self.makeTeam(t); });
+    // opts.teams: team definitions from the setup screen (CC.makeTeams); defaults to the three standard teams
+    var defs = opts.teams && opts.teams.length >= 2 ? opts.teams : CC.TEAMS;
+    this.teams = defs.map(function (t, i) { return self.makeTeam(Object.assign({}, t, { id: i, isPlayer: i === 0 })); });
     this.solids = this.obstacles.concat(this.teams.map(function (t) { return t.hq; }));
     this.grid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_INFLATE);
 
