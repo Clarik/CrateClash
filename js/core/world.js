@@ -1,0 +1,857 @@
+/* Crate Clash - the game world: units, crates, pads, shots, building and win/lose. */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+
+  function World(opts) {
+    opts = opts || {};
+    this.seed = opts.seed != null ? opts.seed : (Date.now() & 0x7fffffff);
+    this.rng = CC.makeRng(this.seed);
+    this.time = 0;
+    this.nextId = 1;
+    this.units = [];
+    this.crates = [];
+    this.projectiles = [];
+    this.events = [];
+    this.result = null;              // 'win' | 'lose' | null
+    this.autoPlayer = !!opts.autoPlayer; // AI also drives the player's unit (tests, demo)
+    this.noAI = !!opts.noAI;         // freeze all AI (tests)
+    this.crateTimer = CC.CRATE_INTERVAL;
+    this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false };
+
+    this.obstacles = CC.MAP.obstacles.map(function (o) {
+      return { x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, kind: 'rock' };
+    });
+
+    var self = this;
+    this.teams = CC.TEAMS.map(function (t) { return self.makeTeam(t); });
+    this.solids = this.obstacles.concat(this.teams.map(function (t) { return t.hq; }));
+    this.grid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_INFLATE);
+
+    var startUnits = opts.startUnits != null ? opts.startUnits : CC.START_UNITS;
+    this.teams.forEach(function (t) {
+      for (var i = 0; i < startUnits; i++) self.spawnAtBase(t, 'trooper');
+    });
+    var mine = this.teamUnits(0, true);
+    this.playerUnitId = mine.length ? mine[0].id : null;
+
+    var startCrates = opts.startCrates != null ? opts.startCrates : CC.START_CRATES;
+    var homeCrates = opts.homeCrates != null ? opts.homeCrates : CC.HOME_CRATES;
+    for (var c = 0; c < startCrates; c++) {
+      var crate = this.spawnCrate();
+      if (crate) this.placeOnGround(crate, crate.x, crate.z);
+    }
+    // a couple of crates in front of each base so every team can build early
+    this.teams.forEach(function (t) {
+      for (var h = 0; h < homeCrates; h++) {
+        var side = (h % 2 ? 1 : -1) * (2 + h);
+        var x = t.pad.x + t.dir.x * 6 - t.dir.z * side;
+        var z = t.pad.z + t.dir.z * 6 + t.dir.x * side;
+        var hc = { id: self.nextId++, x: x, y: 0, z: z, state: 'ground', vy: 0, carrier: null, padTeam: null };
+        self.placeOnGround(hc, x, z);
+        self.crates.push(hc);
+      }
+    });
+    this.events.length = 0;
+    if (CC.AI && !this.noAI) CC.AI.init(this);
+  }
+
+  World.prototype.makeTeam = function (t) {
+    var bx = t.base.x, bz = t.base.z;
+    var len = Math.sqrt(bx * bx + bz * bz) || 1;
+    var dx = -bx / len, dz = -bz / len;     // toward the center
+    var px = -dz, pz = dx;                  // sideways
+    var team = {
+      id: t.id, name: t.name, color: t.color, css: t.css, isPlayer: !!t.isPlayer,
+      attackAt: t.attackAt || 6,
+      alive: true,
+      dir: { x: dx, z: dz },
+      hq: { x: bx, z: bz, w: 4, d: 4, h: 3, hp: CC.HQ_HP, maxHp: CC.HQ_HP, team: t.id, kind: 'hq', cooldown: 0, aim: 0 },
+      pad: { x: bx + dx * 7, z: bz + dz * 7, r: CC.PAD_RADIUS, crates: [], team: t.id },
+      spawn: { x: bx + dx * 4 + px * 3, z: bz + dz * 4 + pz * 3 },
+      turretSlots: [
+        { x: bx + px * 5 + dx * 1.5, z: bz + pz * 5 + dz * 1.5, used: null },
+        { x: bx - px * 5 + dx * 1.5, z: bz - pz * 5 + dz * 1.5, used: null },
+        { x: bx + dx * 11, z: bz + dz * 11, used: null }
+      ],
+      buildCd: 0,
+      reinforceT: 0,       // counts up while the team is down to one unit
+      reinforceCd: 0,
+      squadOrder: 'gather',
+      stats: { built: 0, kills: 0, lost: 0 },
+      brain: null
+    };
+    return team;
+  };
+
+  // ---------------------------------------------------------------- lookups
+
+  World.prototype.emit = function (type, data) {
+    data = data || {};
+    data.type = type;
+    this.events.push(data);
+  };
+
+  World.prototype.drainEvents = function () {
+    var e = this.events;
+    this.events = [];
+    return e;
+  };
+
+  World.prototype.unitById = function (id) {
+    for (var i = 0; i < this.units.length; i++) if (this.units[i].id === id) return this.units[i];
+    return null;
+  };
+
+  World.prototype.playerUnit = function () {
+    var u = this.unitById(this.playerUnitId);
+    return u && u.alive ? u : null;
+  };
+
+  /** Alive units of a team. mobileOnly skips turrets. */
+  World.prototype.teamUnits = function (teamId, mobileOnly) {
+    var out = [];
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.alive && u.team === teamId && (!mobileOnly || !u.static)) out.push(u);
+    }
+    return out;
+  };
+
+  World.prototype.isPlayerControlled = function (u) {
+    return !this.autoPlayer && u.id === this.playerUnitId;
+  };
+
+  // ---------------------------------------------------------------- units
+
+  World.prototype.spawnUnit = function (teamId, type, x, z) {
+    var t = CC.UNIT_TYPES[type];
+    var team = this.teams[teamId];
+    var u = {
+      id: this.nextId++, team: teamId, type: type, x: x, z: z, vx: 0, vz: 0,
+      facing: Math.atan2(team.dir.x, team.dir.z),
+      hp: t.hp, maxHp: t.hp, radius: t.radius, height: t.height, speed: t.speed,
+      weapon: t.weapon, baseWeapon: t.weapon, ammo: 0, cooldown: 0,
+      carrying: null, alive: true, static: !!t.static, canCarry: !!t.canCarry,
+      role: null, moveTo: null, path: null, pathIdx: 0, pathGoal: null, repathT: 0,
+      target: null, scanT: this.rng.next() * 0.2, aiT: this.rng.next() * 0.25,
+      crateTarget: null, walk: 0, flash: 0, aimHold: 0, siege: null
+    };
+    this.units.push(u);
+    return u;
+  };
+
+  World.prototype.spawnAtBase = function (team, type) {
+    var a = this.rng.next() * Math.PI * 2, r = this.rng.range(0, 1.5);
+    var x = team.spawn.x + Math.cos(a) * r, z = team.spawn.z + Math.sin(a) * r;
+    if (this.grid.isBlocked(x, z)) { x = team.spawn.x; z = team.spawn.z; }
+    return this.spawnUnit(team.id, type, x, z);
+  };
+
+  /** Ask a unit to walk to (x,z); it stops within `stop` units. */
+  World.prototype.setMove = function (u, x, z, stop) {
+    if (u.static) return;
+    if (u.moveTo && Math.abs(u.moveTo.x - x) < 0.01 && Math.abs(u.moveTo.z - z) < 0.01) {
+      u.moveTo.stop = stop || 0.4;
+      return;
+    }
+    u.moveTo = { x: x, z: z, stop: stop || 0.4 };
+  };
+
+  World.prototype.nextWaypoint = function (u, dt) {
+    var g = u.moveTo;
+    if (!g) return null;
+    if (CC.dist(u.x, u.z, g.x, g.z) <= g.stop) { u.moveTo = null; u.path = null; return null; }
+    u.repathT -= dt;
+    if (!u.path || u.repathT <= 0 || !u.pathGoal || CC.dist(g.x, g.z, u.pathGoal.x, u.pathGoal.z) > 1.5) {
+      if (this.grid.lineClear(u.x, u.z, g.x, g.z)) u.path = [{ x: g.x, z: g.z }];
+      else u.path = this.grid.findPath(u.x, u.z, g.x, g.z) || [{ x: g.x, z: g.z }];
+      u.pathIdx = 0;
+      u.pathGoal = { x: g.x, z: g.z };
+      u.repathT = 1.0 + this.rng.next() * 0.6;
+    }
+    var wp = u.path[u.pathIdx];
+    while (wp && u.pathIdx < u.path.length - 1 && CC.dist(u.x, u.z, wp.x, wp.z) < 0.6) {
+      u.pathIdx++;
+      wp = u.path[u.pathIdx];
+    }
+    if (wp && u.pathIdx === u.path.length - 1 && CC.dist(u.x, u.z, wp.x, wp.z) < 0.35) return null;
+    return wp;
+  };
+
+  World.prototype.moveUnit = function (u, dt) {
+    if (u.static) { u.vx = u.vz = 0; return; }
+    var spd = u.speed * (u.carrying ? CC.CARRY_SLOW : 1);
+    var dx = 0, dz = 0;
+    if (this.isPlayerControlled(u)) {
+      dx = this.input.moveX; dz = this.input.moveZ;
+    } else {
+      var wp = this.nextWaypoint(u, dt);
+      if (wp) { dx = wp.x - u.x; dz = wp.z - u.z; }
+    }
+    var len = Math.sqrt(dx * dx + dz * dz);
+    var tx = 0, tz = 0;
+    if (len > 0.001) { tx = dx / len * spd; tz = dz / len * spd; }
+    var k = Math.min(1, dt * 12);
+    u.vx += (tx - u.vx) * k;
+    u.vz += (tz - u.vz) * k;
+    u.x += u.vx * dt;
+    u.z += u.vz * dt;
+    var moving = Math.abs(u.vx) + Math.abs(u.vz) > 0.3;
+    if (moving) {
+      u.walk += dt * Math.sqrt(u.vx * u.vx + u.vz * u.vz) * 1.6;
+      // face where we walk unless we are aiming or shooting
+      if (!this.isPlayerControlled(u) && !(u.target && u.cooldown > u.aimHold)) {
+        var want = Math.atan2(u.vx, u.vz);
+        u.facing += CC.angleDiff(u.facing, want) * Math.min(1, dt * 10);
+      }
+    }
+  };
+
+  /** Push a unit out of walls and keep it inside the arena. */
+  World.prototype.resolveSolids = function (u) {
+    for (var i = 0; i < this.solids.length; i++) {
+      var b = this.solids[i];
+      var cx = CC.clamp(u.x, b.x - b.w / 2, b.x + b.w / 2);
+      var cz = CC.clamp(u.z, b.z - b.d / 2, b.z + b.d / 2);
+      var dx = u.x - cx, dz = u.z - cz;
+      var d2 = dx * dx + dz * dz;
+      if (d2 < u.radius * u.radius) {
+        if (d2 > 1e-8) {
+          var d = Math.sqrt(d2);
+          u.x = cx + dx / d * u.radius;
+          u.z = cz + dz / d * u.radius;
+        } else {
+          // center inside the box: leave by the nearest face
+          var ex = b.w / 2 - Math.abs(u.x - b.x), ez = b.d / 2 - Math.abs(u.z - b.z);
+          if (ex < ez) u.x = b.x + Math.sign(u.x - b.x || 1) * (b.w / 2 + u.radius);
+          else u.z = b.z + Math.sign(u.z - b.z || 1) * (b.d / 2 + u.radius);
+        }
+      }
+    }
+    var lim = CC.WORLD.half - u.radius;
+    u.x = CC.clamp(u.x, -lim, lim);
+    u.z = CC.clamp(u.z, -lim, lim);
+  };
+
+  World.prototype.separate = function () {
+    var us = this.units;
+    for (var i = 0; i < us.length; i++) {
+      var a = us[i];
+      if (!a.alive) continue;
+      for (var j = i + 1; j < us.length; j++) {
+        var b = us[j];
+        if (!b.alive) continue;
+        var dx = b.x - a.x, dz = b.z - a.z;
+        var min = a.radius + b.radius;
+        var d2 = dx * dx + dz * dz;
+        if (d2 >= min * min) continue;
+        var d = Math.sqrt(d2) || 0.001;
+        if (d2 < 1e-6) { dx = 0.01 * (a.id - b.id); dz = 0.01; d = Math.sqrt(dx * dx + dz * dz); }
+        var push = (min - d);
+        var nx = dx / d, nz = dz / d;
+        var wa = a.static ? 0 : (b.static ? 1 : 0.5);
+        var wb = b.static ? 0 : (a.static ? 1 : 0.5);
+        a.x -= nx * push * wa; a.z -= nz * push * wa;
+        b.x += nx * push * wb; b.z += nz * push * wb;
+      }
+    }
+  };
+
+  // ---------------------------------------------------------------- crates
+
+  World.prototype.freeCrateCount = function () {
+    var n = 0;
+    for (var i = 0; i < this.crates.length; i++) if (this.crates[i].state !== 'pad') n++;
+    return n;
+  };
+
+  /** Which team's HQ is closest to a point (each team has a "side" of the arena). */
+  World.prototype.sideOf = function (x, z) {
+    var best = 0, bestD = Infinity;
+    for (var i = 0; i < this.teams.length; i++) {
+      var d = CC.dist(x, z, this.teams[i].hq.x, this.teams[i].hq.z);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  };
+
+  /**
+   * Drop a new crate from the sky at a free spot near the center.
+   * Drops take turns between the teams' sides so every team gets a fair share nearby.
+   */
+  World.prototype.spawnCrate = function (side) {
+    if (side == null) { side = this.crateSide = ((this.crateSide || 0) + 1) % this.teams.length; }
+    for (var tries = 0; tries < 60; tries++) {
+      var r = Math.sqrt(this.rng.next()) * CC.CRATE_ZONE;
+      var a = this.rng.next() * Math.PI * 2;
+      var x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (this.grid.isBlocked(x, z)) continue;
+      if (tries < 45 && this.sideOf(x, z) !== side) continue;
+      var ok = true;
+      for (var i = 0; i < this.teams.length && ok; i++) {
+        var t = this.teams[i];
+        if (CC.dist(x, z, t.pad.x, t.pad.z) < 6 || CC.pointBoxDist(x, z, t.hq) < 5) ok = false;
+      }
+      for (var j = 0; j < this.crates.length && ok; j++) {
+        var c = this.crates[j];
+        if (c.state !== 'pad' && CC.dist(x, z, c.x, c.z) < 1.4) ok = false;
+      }
+      if (!ok) continue;
+      var crate = { id: this.nextId++, x: x, y: CC.CRATE_DROP_HEIGHT, z: z, state: 'falling', vy: -CC.CRATE_FALL_SPEED, carrier: null, padTeam: null };
+      this.crates.push(crate);
+      this.emit('crateDrop', { x: x, z: z });
+      return crate;
+    }
+    return null;
+  };
+
+  World.prototype.updateCrates = function (dt) {
+    this.crateTimer -= dt;
+    if (this.crateTimer <= 0) {
+      this.crateTimer = CC.CRATE_INTERVAL;
+      if (this.freeCrateCount() < CC.MAX_FREE_CRATES) this.spawnCrate();
+    }
+    for (var i = 0; i < this.crates.length; i++) {
+      var c = this.crates[i];
+      if (c.state === 'falling') {
+        c.y += c.vy * dt;
+        if (c.y <= CC.CRATE_SIZE / 2) { c.y = CC.CRATE_SIZE / 2; c.state = 'ground'; this.emit('crateLand', { x: c.x, z: c.z }); }
+      } else if (c.state === 'carried') {
+        var u = c.carrier;
+        c.x = u.x; c.z = u.z; c.y = u.height + 0.5;
+      }
+    }
+    for (var t = 0; t < this.teams.length; t++) {
+      var pad = this.teams[t].pad;
+      for (var k = 0; k < pad.crates.length; k++) {
+        var pc = pad.crates[k];
+        pc.x = pad.x; pc.z = pad.z; pc.y = CC.CRATE_SIZE / 2 + k * CC.CRATE_SIZE;
+      }
+    }
+  };
+
+  World.prototype.nearestGroundCrate = function (x, z, range) {
+    var best = null, bestD = range;
+    for (var i = 0; i < this.crates.length; i++) {
+      var c = this.crates[i];
+      if (c.state !== 'ground') continue;
+      var d = CC.dist(x, z, c.x, c.z);
+      if (d <= bestD) { bestD = d; best = c; }
+    }
+    return best;
+  };
+
+  /** Pad whose circle the unit stands in, or null. */
+  World.prototype.padAt = function (x, z) {
+    for (var i = 0; i < this.teams.length; i++) {
+      var p = this.teams[i].pad;
+      if (CC.dist(x, z, p.x, p.z) <= p.r) return p;
+    }
+    return null;
+  };
+
+  /** Pick up a crate from the ground, or the top crate of any pad you stand on. */
+  World.prototype.tryPickup = function (u) {
+    if (!u.alive || !u.canCarry || u.carrying) return false;
+    var c = this.nearestGroundCrate(u.x, u.z, CC.PICKUP_RANGE);
+    if (!c) {
+      var pad = this.padAt(u.x, u.z);
+      if (pad && pad.crates.length) {
+        c = pad.crates.pop();
+        if (pad.team !== u.team) this.emit('steal', { team: u.team, from: pad.team });
+      }
+    }
+    if (!c) return false;
+    c.state = 'carried'; c.carrier = u; c.padTeam = null;
+    u.carrying = c;
+    this.emit('pickup', { unit: u.id, team: u.team });
+    return true;
+  };
+
+  /** Drop the carried crate: onto a pad if standing on one with room, else on the ground. */
+  World.prototype.tryDrop = function (u) {
+    var c = u.carrying;
+    if (!c) return false;
+    u.carrying = null;
+    c.carrier = null;
+    var pad = this.padAt(u.x, u.z);
+    if (pad && pad.crates.length < CC.MAX_STACK) {
+      c.state = 'pad'; c.padTeam = pad.team;
+      pad.crates.push(c);
+      this.emit('stack', { team: pad.team, count: pad.crates.length, by: u.team });
+      return true;
+    }
+    this.placeOnGround(c, u.x + Math.sin(u.facing) * 0.9, u.z + Math.cos(u.facing) * 0.9);
+    return true;
+  };
+
+  World.prototype.placeOnGround = function (c, x, z) {
+    if (this.grid.isBlocked(x, z)) {
+      var cell = this.grid.cellOf(x, z);
+      var open = this.grid.nearestOpen(cell.cx, cell.cz);
+      if (open) { var w = this.grid.worldOf(open.cx, open.cz); x = w.x; z = w.z; }
+    }
+    c.state = 'ground'; c.carrier = null; c.padTeam = null;
+    c.x = x; c.z = z; c.y = CC.CRATE_SIZE / 2; c.vy = 0;
+  };
+
+  // ---------------------------------------------------------------- building
+
+  /** What the team's pad would build right now, or null. */
+  World.prototype.padRecipe = function (team) {
+    return CC.RECIPES[team.pad.crates.length] || null;
+  };
+
+  /**
+   * Build from the crates on the unit's own pad. Returns { ok, reason, recipe }.
+   * The unit must stand on its team's pad.
+   */
+  World.prototype.tryBuild = function (u) {
+    var team = this.teams[u.team];
+    var pad = team.pad;
+    if (!u.alive) return { ok: false, reason: 'dead' };
+    if (CC.dist(u.x, u.z, pad.x, pad.z) > pad.r) return { ok: false, reason: 'Stand on your pad to build' };
+    var n = pad.crates.length;
+    var recipe = CC.RECIPES[n];
+    if (!recipe) return { ok: false, reason: 'Stack crates on your pad first' };
+    if (team.buildCd > 0) return { ok: false, reason: 'Wait a moment' };
+    var made = null;
+    if (recipe.kind === 'weapon') {
+      if (!u.canCarry) return { ok: false, reason: 'This unit cannot use that weapon' };
+      u.weapon = recipe.weapon;
+      u.ammo = CC.WEAPONS[recipe.weapon].ammo;
+      u.cooldown = 0;
+    } else if (recipe.unit === 'turret') {
+      var slot = null;
+      for (var i = 0; i < team.turretSlots.length; i++) {
+        var s = team.turretSlots[i];
+        if (!s.used || !s.used.alive) { slot = s; break; }
+      }
+      if (!slot) return { ok: false, reason: 'No room for another turret' };
+      made = this.spawnUnit(team.id, 'turret', slot.x, slot.z);
+      slot.used = made;
+    } else {
+      if (this.teamUnits(team.id, true).length >= CC.MOBILE_CAP) return { ok: false, reason: 'Squad is full (' + CC.MOBILE_CAP + ')' };
+      made = this.spawnAtBase(team, recipe.unit);
+    }
+    for (var k = 0; k < pad.crates.length; k++) {
+      var idx = this.crates.indexOf(pad.crates[k]);
+      if (idx >= 0) this.crates.splice(idx, 1);
+    }
+    pad.crates.length = 0;
+    team.buildCd = CC.BUILD_COOLDOWN;
+    team.stats.built++;
+    if (made && team.isPlayer && !this.autoPlayer) made.role = null;
+    this.emit('built', { team: team.id, name: recipe.name, unit: made ? made.id : null, x: pad.x, z: pad.z });
+    return { ok: true, recipe: recipe, unit: made };
+  };
+
+  // ---------------------------------------------------------------- combat
+
+  /** True when no rock or building (other than `ignore`) blocks the line. */
+  World.prototype.lineOfSight = function (ax, az, bx, bz, ignore) {
+    for (var i = 0; i < this.solids.length; i++) {
+      var s = this.solids[i];
+      if (s === ignore) continue;
+      if (s.kind === 'hq' && s.hp <= 0) continue; // rubble is low
+      if (CC.segmentHitsBox(ax, az, bx, bz, s) >= 0) return false;
+    }
+    return true;
+  };
+
+  World.prototype.targetAlive = function (t) {
+    if (!t) return false;
+    if (t.kind === 'hq') return t.hp > 0 && this.teams[t.team].alive;
+    return t.alive;
+  };
+
+  World.prototype.targetDist = function (u, t) {
+    if (t.kind === 'hq') return CC.pointBoxDist(u.x, u.z, t);
+    return CC.dist(u.x, u.z, t.x, t.z) - t.radius;
+  };
+
+  World.prototype.canHit = function (u, t, range) {
+    if (!this.targetAlive(t)) return false;
+    if (this.targetDist(u, t) > range) return false;
+    var w = CC.WEAPONS[u.weapon];
+    if (w.arc) return true;
+    return this.lineOfSight(u.x, u.z, t.x, t.z, t.kind === 'hq' ? t : null);
+  };
+
+  /** Nearest enemy unit in range and sight, else an enemy HQ in range. */
+  World.prototype.findTarget = function (u) {
+    var w = CC.WEAPONS[u.weapon];
+    var best = null, bestD = Infinity;
+    // sieging units hit the base they were sent to unless someone is right on top of them
+    if (u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range)) bestD = 5;
+    for (var i = 0; i < this.units.length; i++) {
+      var e = this.units[i];
+      if (!e.alive || e.team === u.team) continue;
+      var d = CC.dist(u.x, u.z, e.x, e.z) - e.radius;
+      if (d > w.range || d >= bestD) continue;
+      if (!w.arc && !this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
+      best = e; bestD = d;
+    }
+    if (best) return best;
+    if (u.siege != null && bestD === 5) return this.teams[u.siege].hq;
+    for (var t = 0; t < this.teams.length; t++) {
+      var team = this.teams[t];
+      if (team.id === u.team || !team.alive) continue;
+      if (this.canHit(u, team.hq, w.range)) return team.hq;
+    }
+    return null;
+  };
+
+  /** Fire the unit's weapon toward a ground point. */
+  World.prototype.fireAt = function (u, tx, tz) {
+    var w = CC.WEAPONS[u.weapon];
+    var dx = tx - u.x, dz = tz - u.z;
+    var d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.05) return null;
+    u.facing = Math.atan2(dx, dz);
+    var ang = u.facing + (this.rng.next() - 0.5) * 2 * w.spread;
+    var sin = Math.sin(ang), cos = Math.cos(ang);
+    var sx = u.x + sin * (u.radius + 0.3), sz = u.z + cos * (u.radius + 0.3);
+    var sy = u.type === 'tank' ? 1.3 : (u.type === 'turret' ? 1.3 : 1.1);
+    var p = {
+      id: this.nextId++, team: u.team, owner: u.id, weapon: u.weapon,
+      x: sx, y: sy, z: sz, vx: sin * w.speed, vy: 0, vz: cos * w.speed,
+      dmg: w.dmg, splash: w.splash, arc: !!w.arc, ttl: w.range / w.speed * 1.15
+    };
+    if (w.arc) {
+      var dd = CC.clamp(d, 2, w.range);
+      var time = dd / w.speed;
+      p.vy = (0.5 * CC.GRAVITY * time * time - sy) / time;
+      p.ttl = time + 1;
+    }
+    this.projectiles.push(p);
+    u.cooldown = w.cd;
+    u.aimHold = w.cd - 0.5;
+    if (w.ammo) {
+      u.ammo--;
+      if (u.ammo <= 0) { u.weapon = u.baseWeapon; u.ammo = 0; this.emit('outOfAmmo', { unit: u.id, team: u.team }); }
+    }
+    this.emit('shot', { weapon: p.weapon, team: u.team, x: sx, z: sz, y: sy });
+    return p;
+  };
+
+  /** Every HQ has a small gun on its roof that shoots the nearest enemy in range. */
+  World.prototype.updateHqGun = function (team, dt) {
+    var hq = team.hq;
+    if (!team.alive || hq.hp <= 0) return;
+    if (hq.cooldown > 0) { hq.cooldown -= dt; return; }
+    var w = CC.WEAPONS.hqGun;
+    var best = null, bestD = w.range;
+    for (var i = 0; i < this.units.length; i++) {
+      var e = this.units[i];
+      if (!e.alive || e.team === team.id) continue;
+      var d = CC.dist(hq.x, hq.z, e.x, e.z);
+      if (d < bestD && this.lineOfSight(hq.x, hq.z, e.x, e.z, hq)) { bestD = d; best = e; }
+    }
+    if (!best) { hq.cooldown = 0.25; return; }
+    var dx = best.x - hq.x, dz = best.z - hq.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
+    var ang = Math.atan2(dx, dz) + (this.rng.next() - 0.5) * 2 * w.spread;
+    hq.aim = Math.atan2(dx, dz);
+    var sx = hq.x + dx / len * 0.6, sz = hq.z + dz / len * 0.6;
+    this.projectiles.push({
+      id: this.nextId++, team: team.id, owner: null, weapon: 'hqGun', fromHq: true,
+      x: sx, y: 3.4, z: sz, vx: Math.sin(ang) * w.speed, vy: -2.2 / (bestD / w.speed), vz: Math.cos(ang) * w.speed,
+      dmg: w.dmg, splash: 0, arc: false, ttl: w.range / w.speed * 1.2
+    });
+    hq.cooldown = w.cd;
+    this.emit('shot', { weapon: 'hqGun', team: team.id, x: sx, z: sz, y: 3.4 });
+  };
+
+  World.prototype.updateCombat = function (u, dt) {
+    if (u.cooldown > 0) u.cooldown -= dt;
+    if (u.flash > 0) u.flash -= dt;
+    if (this.isPlayerControlled(u)) {
+      var aimDx = this.input.aimX - u.x, aimDz = this.input.aimZ - u.z;
+      if (aimDx * aimDx + aimDz * aimDz > 0.04) u.facing = Math.atan2(aimDx, aimDz);
+      if (this.input.fire && !u.carrying && u.cooldown <= 0) this.fireAt(u, this.input.aimX, this.input.aimZ);
+      return;
+    }
+    if (u.carrying) { u.target = null; return; }
+    var w = CC.WEAPONS[u.weapon];
+    u.scanT -= dt;
+    if (u.scanT <= 0 || !this.targetAlive(u.target)) {
+      u.scanT = 0.2 + this.rng.next() * 0.1;
+      u.target = this.findTarget(u);
+    }
+    var t = u.target;
+    if (!t) return;
+    if (!this.canHit(u, t, w.range)) { u.target = null; return; }
+    var want = Math.atan2(t.x - u.x, t.z - u.z);
+    u.facing += CC.angleDiff(u.facing, want) * Math.min(1, dt * 14);
+    if (u.cooldown <= 0) {
+      // lead moving targets a little
+      var lead = t.kind === 'hq' ? 0 : Math.min(0.6, CC.dist(u.x, u.z, t.x, t.z) / w.speed);
+      var tx = t.x + (t.vx || 0) * lead, tz = t.z + (t.vz || 0) * lead;
+      if (t.kind === 'hq') {
+        // aim at the nearest face of the building
+        tx = CC.clamp(u.x, t.x - t.w / 2 + 0.3, t.x + t.w / 2 - 0.3);
+        tz = CC.clamp(u.z, t.z - t.d / 2 + 0.3, t.z + t.d / 2 - 0.3);
+      }
+      this.fireAt(u, tx, tz);
+    }
+  };
+
+  World.prototype.damageUnit = function (u, amount, byTeam) {
+    if (!u.alive) return;
+    u.hp -= amount;
+    u.flash = 0.15;
+    if (u.hp <= 0) this.killUnit(u, byTeam);
+  };
+
+  World.prototype.damageHq = function (team, amount, byTeam) {
+    var hq = team.hq;
+    if (hq.hp <= 0 || !team.alive) return;
+    hq.hp -= amount;
+    this.emit('hqHit', { team: team.id, by: byTeam });
+    if (hq.hp <= 0) {
+      hq.hp = 0;
+      this.teams[byTeam].stats.kills++;
+      this.emit('hqDestroyed', { team: team.id, by: byTeam, x: hq.x, z: hq.z });
+    }
+  };
+
+  World.prototype.killUnit = function (u, byTeam) {
+    if (!u.alive) return;
+    u.alive = false;
+    u.hp = 0;
+    if (u.carrying) {
+      var c = u.carrying;
+      u.carrying = null;
+      this.placeOnGround(c, u.x, u.z);
+    }
+    this.teams[u.team].stats.lost++;
+    if (byTeam != null && byTeam !== u.team) this.teams[byTeam].stats.kills++;
+    this.emit('death', { unit: u.id, team: u.team, unitType: u.type, x: u.x, z: u.z, by: byTeam });
+  };
+
+  World.prototype.explode = function (p, x, z) {
+    var r = p.splash;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (!u.alive || u.team === p.team) continue;
+      var d = CC.dist(x, z, u.x, u.z) - u.radius;
+      if (d <= r) this.damageUnit(u, p.dmg * (1 - 0.5 * CC.clamp(d / r, 0, 1)), p.team);
+    }
+    for (var t = 0; t < this.teams.length; t++) {
+      var team = this.teams[t];
+      if (team.id === p.team || !team.alive) continue;
+      var hd = CC.pointBoxDist(x, z, team.hq);
+      if (hd <= r) this.damageHq(team, p.dmg * (1 - 0.5 * CC.clamp(hd / r, 0, 1)), p.team);
+    }
+    this.emit('explosion', { x: x, z: z, r: r, weapon: p.weapon });
+  };
+
+  World.prototype.updateProjectiles = function (dt) {
+    var keep = [];
+    for (var i = 0; i < this.projectiles.length; i++) {
+      var p = this.projectiles[i];
+      var speed = Math.sqrt(p.vx * p.vx + p.vz * p.vz + p.vy * p.vy);
+      var steps = Math.max(1, Math.ceil(speed * dt / 0.25));
+      var sub = dt / steps;
+      var dead = false;
+      for (var s = 0; s < steps && !dead; s++) {
+        p.x += p.vx * sub; p.y += p.vy * sub; p.z += p.vz * sub;
+        if (p.arc) p.vy -= CC.GRAVITY * sub;
+        p.ttl -= sub;
+        if (p.arc) {
+          if (p.y <= 0.05) { p.y = 0; this.explode(p, p.x, p.z); dead = true; }
+          else if (p.ttl <= 0) dead = true;
+          continue;
+        }
+        // walls and buildings
+        for (var k = 0; k < this.solids.length && !dead; k++) {
+          var b = this.solids[k];
+          if (b.kind === 'hq' && (b.hp <= 0 || b.team === p.team)) continue;
+          if (p.y > b.h || !CC.pointInBox(p.x, p.z, b, 0.02)) continue;
+          if (b.kind === 'hq' && b.team !== p.team) {
+            if (p.splash > 0) this.explode(p, p.x, p.z);
+            else { this.damageHq(this.teams[b.team], p.dmg, p.team); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
+          } else if (p.splash > 0) {
+            this.explode(p, p.x, p.z);
+          } else {
+            this.emit('impact', { x: p.x, z: p.z, y: p.y });
+          }
+          dead = true;
+        }
+        // units
+        for (var j = 0; j < this.units.length && !dead; j++) {
+          var u = this.units[j];
+          if (!u.alive || u.team === p.team || p.y > u.height) continue;
+          var hr = u.radius + 0.2;
+          var dx = u.x - p.x, dz = u.z - p.z;
+          if (dx * dx + dz * dz > hr * hr) continue;
+          if (p.splash > 0) this.explode(p, p.x, p.z);
+          else { this.damageUnit(u, p.dmg, p.team); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
+          dead = true;
+        }
+        if (!dead && p.ttl <= 0) {
+          if (p.splash > 0) this.explode(p, p.x, p.z);
+          dead = true;
+        }
+        if (!dead && (Math.abs(p.x) > CC.WORLD.half + 2 || Math.abs(p.z) > CC.WORLD.half + 2)) dead = true;
+      }
+      if (!dead) keep.push(p);
+    }
+    this.projectiles = keep;
+  };
+
+  // ---------------------------------------------------------------- player
+
+  World.prototype.setInput = function (inp) {
+    for (var k in inp) if (Object.prototype.hasOwnProperty.call(inp, k)) this.input[k] = inp[k];
+  };
+
+  /** E key: drop what you carry, or pick something up. */
+  World.prototype.playerToggleCarry = function () {
+    var u = this.playerUnit();
+    if (!u) return false;
+    if (u.carrying) return this.tryDrop(u);
+    if (!u.canCarry) { this.emit('notice', { text: CC.UNIT_TYPES[u.type].name + 's cannot carry crates' }); return false; }
+    var ok = this.tryPickup(u);
+    if (!ok) this.emit('notice', { text: 'No crate in reach' });
+    return ok;
+  };
+
+  World.prototype.playerBuild = function () {
+    var u = this.playerUnit();
+    if (!u) return null;
+    if (u.carrying && this.padAt(u.x, u.z) === this.teams[u.team].pad) this.tryDrop(u);
+    var r = this.tryBuild(u);
+    if (!r.ok) this.emit('notice', { text: r.reason });
+    return r;
+  };
+
+  /** Tab: take control of the next unit in your squad. */
+  World.prototype.cyclePlayerUnit = function () {
+    var mine = this.teamUnits(0, true);
+    if (!mine.length) return null;
+    var idx = -1;
+    for (var i = 0; i < mine.length; i++) if (mine[i].id === this.playerUnitId) idx = i;
+    var next = mine[(idx + 1) % mine.length];
+    this.takeControl(next);
+    return next;
+  };
+
+  World.prototype.takeControl = function (u) {
+    var old = this.playerUnit();
+    if (old && old !== u) { old.role = null; old.moveTo = null; }
+    this.playerUnitId = u.id;
+    u.moveTo = null; u.path = null; u.target = null;
+    this.emit('switched', { unit: u.id });
+  };
+
+  World.prototype.setSquadOrder = function (order) {
+    if (CC.ORDERS.indexOf(order) < 0) return false;
+    this.teams[0].squadOrder = order;
+    this.emit('order', { order: order });
+    return true;
+  };
+
+  // ---------------------------------------------------------------- teams
+
+  World.prototype.eliminate = function (team, byTeam) {
+    if (!team.alive) return;
+    team.alive = false;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.alive && u.team === team.id) this.killUnit(u, byTeam);
+    }
+    var pad = team.pad;
+    for (var k = 0; k < pad.crates.length; k++) {
+      var a = (k / Math.max(1, pad.crates.length)) * Math.PI * 2;
+      this.placeOnGround(pad.crates[k], pad.x + Math.cos(a) * 1.6, pad.z + Math.sin(a) * 1.6);
+    }
+    pad.crates.length = 0;
+    this.emit('eliminated', { team: team.id });
+  };
+
+  World.prototype.checkTeams = function () {
+    for (var i = 0; i < this.teams.length; i++) {
+      var t = this.teams[i];
+      if (!t.alive) continue;
+      if (t.hq.hp <= 0) { this.eliminate(t, null); continue; }
+      if (this.teamUnits(t.id, true).length === 0) {
+        // squad wiped out: the HQ sends a backup trooper right away if its backup is ready;
+        // otherwise the team waits for the slow trickle. Only a destroyed HQ knocks a team out.
+        if (t.reinforceCd <= 0) {
+          var u = this.spawnAtBase(t, 'trooper');
+          t.reinforceCd = CC.REINFORCE_COOLDOWN;
+          t.reinforceT = 0;
+          this.emit('reinforce', { team: t.id, unit: u.id });
+        }
+      }
+    }
+    if (!this.teams[0].alive) this.result = 'lose';
+    else {
+      var others = 0;
+      for (var j = 1; j < this.teams.length; j++) if (this.teams[j].alive) others++;
+      if (others === 0) this.result = 'win';
+    }
+    if (this.result) this.emit('gameOver', { result: this.result });
+  };
+
+  /** A team with only a few units left gets a free trooper from its HQ every so often. */
+  World.prototype.updateReinforcements = function (team, dt) {
+    if (!team.alive) return;
+    if (team.reinforceCd > 0) team.reinforceCd -= dt;
+    if (this.teamUnits(team.id, true).length < CC.REINFORCE_BELOW) {
+      team.reinforceT += dt;
+      if (team.reinforceT >= CC.REINFORCE_DELAY) {
+        var u = this.spawnAtBase(team, 'trooper');
+        team.reinforceT = 0;
+        this.emit('reinforce', { team: team.id, unit: u.id });
+      }
+    } else team.reinforceT = 0;
+  };
+
+  // ---------------------------------------------------------------- tick
+
+  World.prototype.update = function (dt) {
+    if (this.result) return;
+    this.time += dt;
+    this.updateCrates(dt);
+    if (CC.AI && !this.noAI) CC.AI.update(this, dt);
+    var i, u;
+    for (i = 0; i < this.units.length; i++) {
+      u = this.units[i];
+      if (!u.alive) continue;
+      this.moveUnit(u, dt);
+    }
+    this.separate();
+    for (i = 0; i < this.units.length; i++) {
+      u = this.units[i];
+      if (u.alive) this.resolveSolids(u);
+    }
+    for (i = 0; i < this.units.length; i++) {
+      u = this.units[i];
+      if (u.alive) this.updateCombat(u, dt);
+    }
+    for (i = 0; i < this.teams.length; i++) this.updateHqGun(this.teams[i], dt);
+    this.updateProjectiles(dt);
+    for (i = 0; i < this.teams.length; i++) {
+      if (this.teams[i].buildCd > 0) this.teams[i].buildCd -= dt;
+      this.updateReinforcements(this.teams[i], dt);
+    }
+
+    var last = this.unitById(this.playerUnitId);
+    this.units = this.units.filter(function (x) { return x.alive; });
+    if (this.teams[0].alive && !this.playerUnit()) {
+      var mine = this.teamUnits(0, true);
+      if (mine.length) {
+        mine.sort(function (a, b) {
+          return (last ? CC.dist(a.x, a.z, last.x, last.z) - CC.dist(b.x, b.z, last.x, last.z) : 0);
+        });
+        this.takeControl(mine[0]);
+      }
+    }
+    this.checkTeams();
+  };
+
+  CC.World = World;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
