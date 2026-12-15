@@ -1,0 +1,93 @@
+/* Crate Clash - tiny sound effects made with Web Audio (no sound files). M mutes. */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+
+  function Sound() {
+    this.ctx = null;
+    this.muted = false;
+    try { this.muted = localStorage.getItem('crateclash.muted') === '1'; } catch (e) { /* file:// may block storage */ }
+    this.last = {};
+  }
+
+  /** Browsers only allow audio after a click or key press. */
+  Sound.prototype.unlock = function () {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.35;
+    this.master.connect(this.ctx.destination);
+  };
+
+  Sound.prototype.toggle = function () {
+    this.muted = !this.muted;
+    try { localStorage.setItem('crateclash.muted', this.muted ? '1' : '0'); } catch (e) { /* ignore */ }
+    return this.muted;
+  };
+
+  Sound.prototype.tone = function (freq, dur, type, vol, slide) {
+    if (!this.ctx || this.muted) return;
+    var t = this.ctx.currentTime;
+    var o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+    g.gain.setValueAtTime(vol || 0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  };
+
+  Sound.prototype.noise = function (dur, vol, cutoff) {
+    if (!this.ctx || this.muted) return;
+    var t = this.ctx.currentTime;
+    var len = Math.floor(this.ctx.sampleRate * dur);
+    var buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    var f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = cutoff || 900;
+    var g = this.ctx.createGain();
+    g.gain.value = vol || 0.4;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t);
+  };
+
+  /** Limit how often one kind of sound plays so big fights do not get too loud. */
+  Sound.prototype.gate = function (key, gap) {
+    var now = this.ctx ? this.ctx.currentTime : 0;
+    if (this.last[key] && now - this.last[key] < gap) return false;
+    this.last[key] = now;
+    return true;
+  };
+
+  /** Play sounds for game events near the camera target. */
+  Sound.prototype.handleEvents = function (world, events) {
+    if (!this.ctx || this.muted) return;
+    var me = world.playerUnit();
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      var near = !me || e.x == null || CC.dist(me.x, me.z, e.x, e.z) < 26;
+      switch (e.type) {
+        case 'shot':
+          if (!near) break;
+          if (e.weapon === 'cannon' || e.weapon === 'rocket') { if (this.gate('boom1', 0.08)) this.noise(0.25, 0.3, 500); }
+          else if (e.weapon === 'grenade') { if (this.gate('nade', 0.08)) this.tone(300, 0.12, 'triangle', 0.15, 0.5); }
+          else if (this.gate('pew', 0.05)) this.tone(e.team === 0 ? 880 : 640, 0.07, 'square', 0.06, 0.45);
+          break;
+        case 'explosion': if (near && this.gate('boom', 0.06)) this.noise(0.5, 0.5, 700); break;
+        case 'death': if (near && this.gate('death', 0.1)) this.tone(220, 0.3, 'sawtooth', 0.12, 0.3); break;
+        case 'pickup': if (e.unit === world.playerUnitId) this.tone(520, 0.08, 'triangle', 0.2, 1.5); break;
+        case 'stack': if (e.by === 0) this.tone(660, 0.1, 'triangle', 0.2, 1.3); break;
+        case 'built': if (e.team === 0) { this.tone(523, 0.12, 'triangle', 0.25); var s = this; setTimeout(function () { s.tone(784, 0.18, 'triangle', 0.25); }, 110); } break;
+        case 'hqDestroyed': this.noise(1.2, 0.7, 400); break;
+      }
+    }
+  };
+
+  CC.Sound = Sound;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,327 @@
+/* Crate Clash - low-poly models built from simple shapes. Units are little boxy robots. */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+  var THREE = root.THREE;
+
+  var matCache = {};
+  /** Shared flat-shaded material for a color (do not change it per unit). */
+  function mat(color, opts) {
+    var key = color + JSON.stringify(opts || {});
+    if (!matCache[key]) {
+      matCache[key] = new THREE.MeshStandardMaterial(Object.assign({
+        color: color, roughness: 0.75, metalness: 0.05, flatShading: true
+      }, opts || {}));
+    }
+    return matCache[key];
+  }
+
+  function shadowed(m) { m.castShadow = true; m.receiveShadow = true; return m; }
+
+  function box(w, h, d, material, x, y, z) {
+    var m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material));
+    m.position.set(x || 0, y || 0, z || 0);
+    return m;
+  }
+
+  function cyl(rTop, rBot, h, material, seg) {
+    return shadowed(new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg || 10), material));
+  }
+
+  function shade(hex, f) {
+    var c = new THREE.Color(hex);
+    c.multiplyScalar(f);
+    return c.getHex();
+  }
+
+  var DARK = 0x2b2f36, METAL = 0x5d646e, LIGHT = 0xe9e6df, VISOR = 0x18202b;
+
+  /** A walking robot (trooper, grenadier, heavy). Returns a Group with handles for animation. */
+  function makeBot(type, teamColor) {
+    var g = new THREE.Group();
+    var body = new THREE.Group();
+    g.add(body);
+    // per-unit torso material so a hit can flash just this unit
+    var torsoMat = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.6, metalness: 0.1, flatShading: true, emissive: 0x000000 });
+    var heavy = type === 'heavy';
+    var tw = heavy ? 0.84 : 0.62;
+
+    var legs = [];
+    [-1, 1].forEach(function (s) {
+      var pivot = new THREE.Group();
+      pivot.position.set(s * (heavy ? 0.2 : 0.15), 0.56, 0);
+      pivot.add(box(heavy ? 0.28 : 0.2, 0.56, 0.26, mat(DARK), 0, -0.28, 0));
+      pivot.add(box(heavy ? 0.3 : 0.22, 0.1, 0.34, mat(METAL), 0, -0.51, 0.04));
+      body.add(pivot);
+      legs.push(pivot);
+    });
+    body.add(box(tw + 0.02, 0.1, 0.44, mat(DARK), 0, 0.6, 0));
+    var torso = box(tw, 0.56, 0.42, torsoMat, 0, 0.92, 0);
+    body.add(torso);
+    // chest plate and shoulder bits
+    body.add(box(tw * 0.55, 0.22, 0.04, mat(LIGHT), 0, 0.98, 0.22));
+    if (heavy) {
+      body.add(box(0.32, 0.18, 0.5, torsoMat, -0.56, 1.16, 0));
+      body.add(box(0.32, 0.18, 0.5, torsoMat, 0.56, 1.16, 0));
+    }
+    // head with a glowing visor in team color
+    var head = new THREE.Group();
+    head.position.set(0, 1.42, 0);
+    head.add(box(0.5, 0.4, 0.44, mat(LIGHT), 0, 0, 0));
+    head.add(box(0.44, 0.13, 0.05, mat(VISOR, { emissive: teamColor, emissiveIntensity: 0.55, roughness: 0.3 }), 0, 0.03, 0.23));
+    var ant = cyl(0.02, 0.02, 0.32, mat(METAL), 6);
+    ant.position.set(0.16, 0.34, -0.08);
+    head.add(ant);
+    var tip = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), mat(teamColor, { emissive: teamColor, emissiveIntensity: 0.4 })));
+    tip.position.set(0.16, 0.52, -0.08);
+    head.add(tip);
+    body.add(head);
+    // arms reach forward to the gun
+    [-1, 1].forEach(function (s) {
+      var arm = box(0.14, 0.42, 0.16, mat(shade(teamColor, 0.75)), s * (tw / 2 + 0.08), 0.95, 0.12);
+      arm.rotation.x = -1.0;
+      body.add(arm);
+    });
+
+    var gun = new THREE.Group();
+    gun.position.set(0.12, 0.98, 0.42);
+    if (type === 'grenadier') {
+      var tube = cyl(0.1, 0.1, 0.5, mat(0x4d6b3a), 10);
+      tube.rotation.x = Math.PI / 2;
+      gun.add(tube);
+      body.add(box(0.46, 0.42, 0.22, mat(0x55703f), 0, 0.98, -0.32));
+      [-0.12, 0.12].forEach(function (x) {
+        var nade = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mat(0x3e5530)));
+        nade.position.set(x, 0.74, -0.4);
+        body.add(nade);
+      });
+    } else if (heavy) {
+      for (var i = 0; i < 3; i++) {
+        var barrel = cyl(0.05, 0.05, 0.8, mat(DARK), 6);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(Math.cos(i * 2.1) * 0.07, Math.sin(i * 2.1) * 0.07, 0.1);
+        gun.add(barrel);
+      }
+      gun.add(box(0.26, 0.26, 0.3, mat(METAL), 0, 0, -0.2));
+    } else {
+      gun.add(box(0.1, 0.13, 0.6, mat(DARK), 0, 0, 0));
+      gun.add(box(0.06, 0.06, 0.2, mat(teamColor, { emissive: teamColor, emissiveIntensity: 0.6 }), 0, 0.05, 0.25));
+    }
+    body.add(gun);
+
+    // rocket launcher on the shoulder, shown while the unit has rockets
+    var rocket = new THREE.Group();
+    var rt = cyl(0.13, 0.13, 0.9, mat(0x6b7280), 10);
+    rt.rotation.x = Math.PI / 2;
+    rocket.add(rt);
+    var rtip = cyl(0.15, 0.15, 0.08, mat(0xd94b3b), 10);
+    rtip.rotation.x = Math.PI / 2;
+    rtip.position.z = 0.45;
+    rocket.add(rtip);
+    rocket.position.set(-0.36, 1.3, 0.05);
+    rocket.visible = false;
+    body.add(rocket);
+
+    if (heavy) body.scale.setScalar(1.15);
+    return { group: g, body: body, legs: legs, torsoMat: torsoMat, rocket: rocket, head: head };
+  }
+
+  function makeTurret(teamColor) {
+    var g = new THREE.Group();
+    var torsoMat = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.6, metalness: 0.1, flatShading: true });
+    var foot = cyl(0.85, 1.0, 0.4, mat(METAL), 8);
+    foot.position.y = 0.2;
+    g.add(foot);
+    var post = cyl(0.25, 0.3, 0.6, mat(DARK), 8);
+    post.position.y = 0.7;
+    g.add(post);
+    var head = new THREE.Group();
+    head.position.y = 1.2;
+    head.add(box(0.95, 0.5, 0.95, torsoMat, 0, 0, 0));
+    head.add(box(0.7, 0.12, 0.05, mat(VISOR, { emissive: teamColor, emissiveIntensity: 0.6 }), 0, 0.08, 0.48));
+    [-0.2, 0.2].forEach(function (x) {
+      var b = cyl(0.07, 0.07, 0.9, mat(DARK), 8);
+      b.rotation.x = Math.PI / 2;
+      b.position.set(x, -0.05, 0.8);
+      head.add(b);
+    });
+    g.add(head);
+    return { group: g, body: head, legs: [], torsoMat: torsoMat, rocket: null, head: head, turretHead: head };
+  }
+
+  function makeTank(teamColor) {
+    var g = new THREE.Group();
+    var body = new THREE.Group();
+    g.add(body);
+    var torsoMat = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.6, metalness: 0.1, flatShading: true });
+    [-1, 1].forEach(function (s) {
+      body.add(box(0.42, 0.55, 2.5, mat(DARK), s * 0.95, 0.3, 0));
+      for (var i = -2; i <= 2; i++) {
+        var wheel = cyl(0.2, 0.2, 0.44, mat(METAL), 8);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(s * 0.95, 0.22, i * 0.5);
+        body.add(wheel);
+      }
+    });
+    body.add(box(1.5, 0.55, 2.2, torsoMat, 0, 0.62, 0));
+    body.add(box(1.3, 0.12, 0.5, mat(LIGHT), 0, 0.92, -0.75));
+    var turret = new THREE.Group();
+    turret.position.y = 1.15;
+    turret.add(box(1.1, 0.45, 1.15, torsoMat, 0, 0, -0.05));
+    turret.add(box(0.5, 0.12, 0.05, mat(VISOR, { emissive: teamColor, emissiveIntensity: 0.6 }), 0, 0.1, 0.53));
+    var barrel = cyl(0.11, 0.13, 1.5, mat(DARK), 10);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0, 1.15);
+    turret.add(barrel);
+    body.add(turret);
+    return { group: g, body: body, legs: [], torsoMat: torsoMat, rocket: null, head: turret };
+  }
+
+  CC.makeUnitModel = function (type, teamColor) {
+    if (type === 'turret') return makeTurret(teamColor);
+    if (type === 'tank') return makeTank(teamColor);
+    return makeBot(type, teamColor);
+  };
+
+  // ------------------------------------------------------------ crates
+
+  var crateTex = null, chuteTex = null;
+  function crateTexture() {
+    if (crateTex) return crateTex;
+    var c = document.createElement('canvas');
+    c.width = c.height = 128;
+    var x = c.getContext('2d');
+    x.fillStyle = '#c98f4a'; x.fillRect(0, 0, 128, 128);
+    x.strokeStyle = '#a8713a'; x.lineWidth = 2;
+    for (var i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, i * 32); x.lineTo(128, i * 32); x.stroke(); }
+    x.fillStyle = '#8a5a2b';
+    x.fillRect(0, 0, 128, 14); x.fillRect(0, 114, 128, 14); x.fillRect(0, 0, 14, 128); x.fillRect(114, 0, 14, 128);
+    x.strokeStyle = '#8a5a2b'; x.lineWidth = 12;
+    x.beginPath(); x.moveTo(14, 14); x.lineTo(114, 114); x.stroke();
+    x.fillStyle = '#5c3b1a';
+    [[7, 7], [121, 7], [7, 121], [121, 121]].forEach(function (p) { x.beginPath(); x.arc(p[0], p[1], 3, 0, 7); x.fill(); });
+    crateTex = new THREE.CanvasTexture(c);
+    crateTex.colorSpace = THREE.SRGBColorSpace;
+    return crateTex;
+  }
+  function chuteTexture() {
+    if (chuteTex) return chuteTex;
+    var c = document.createElement('canvas');
+    c.width = 256; c.height = 32;
+    var x = c.getContext('2d');
+    for (var i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#ffffff' : '#ff7a3d'; x.fillRect(i * 32, 0, 32, 32); }
+    chuteTex = new THREE.CanvasTexture(c);
+    chuteTex.colorSpace = THREE.SRGBColorSpace;
+    return chuteTex;
+  }
+
+  CC.makeCrateModel = function () {
+    var g = new THREE.Group();
+    var s = CC.CRATE_SIZE;
+    var m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.9 })));
+    g.add(m);
+    var chute = new THREE.Group();
+    var dome = new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: chuteTex || chuteTexture(), side: THREE.DoubleSide, roughness: 0.9, flatShading: true }));
+    dome.scale.y = 0.6;
+    dome.position.y = 2.2;
+    dome.castShadow = true;
+    chute.add(dome);
+    var pts = [];
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (p) {
+      pts.push(new THREE.Vector3(p[0] * s / 2, s / 2, p[1] * s / 2), new THREE.Vector3(p[0] * 0.9, 2.2, p[1] * 0.9));
+    });
+    chute.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x555555 })));
+    g.add(chute);
+    return { group: g, chute: chute };
+  };
+
+  // ------------------------------------------------------------ bases and rocks
+
+  CC.makeHqModel = function (team) {
+    var g = new THREE.Group();
+    var color = team.color;
+    var intact = new THREE.Group();
+    g.add(intact);
+    intact.add(box(4, 2.4, 4, mat(0xdcd6c8), 0, 1.2, 0));
+    intact.add(box(4.3, 0.35, 4.3, mat(color), 0, 2.55, 0));
+    intact.add(box(4.05, 0.3, 4.05, mat(color), 0, 0.15, 0));
+    intact.add(box(1.2, 1.5, 0.1, mat(DARK), 0, 0.75, 2.01));
+    intact.add(box(3.2, 0.35, 0.08, mat(VISOR, { emissive: color, emissiveIntensity: 0.5 }), 0, 1.85, 2.01));
+    // roof gun
+    var gun = new THREE.Group();
+    gun.position.set(0, 2.95, 0);
+    gun.add(cyl(0.45, 0.55, 0.4, mat(METAL), 8));
+    var barrel = cyl(0.08, 0.08, 1.1, mat(DARK), 6);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.1, 0.6);
+    gun.add(barrel);
+    intact.add(gun);
+    // flag
+    var pole = cyl(0.05, 0.05, 2.4, mat(METAL), 6);
+    pole.position.set(1.6, 3.9, -1.6);
+    intact.add(pole);
+    var flag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.7, 4, 1), new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide, flatShading: true }));
+    flag.position.set(2.17, 4.7, -1.6);
+    flag.castShadow = true;
+    intact.add(flag);
+
+    var rubble = new THREE.Group();
+    var rng = CC.makeRng(team.id + 5);
+    for (var i = 0; i < 9; i++) {
+      var rb = box(rng.range(0.6, 1.6), rng.range(0.3, 0.9), rng.range(0.6, 1.6), mat(i % 3 ? 0x6b665d : shade(color, 0.5)),
+        rng.range(-1.4, 1.4), 0.25, rng.range(-1.4, 1.4));
+      rb.rotation.y = rng.range(0, 3);
+      rubble.add(rb);
+    }
+    rubble.visible = false;
+    g.add(rubble);
+
+    g.position.set(team.hq.x, 0, team.hq.z);
+    g.rotation.y = Math.atan2(team.dir.x, team.dir.z);
+    return { group: g, intact: intact, rubble: rubble, gun: gun, flag: flag };
+  };
+
+  CC.makePadModel = function (team) {
+    var g = new THREE.Group();
+    var r = team.pad.r;
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, 0.14, 32), mat(0xbfc3c9));
+    base.position.y = 0.07;
+    base.receiveShadow = true;
+    g.add(base);
+    var ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.35, r - 0.1, 40), new THREE.MeshBasicMaterial({ color: team.color }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.145;
+    g.add(ring);
+    var lamps = [];
+    for (var i = 0; i < CC.MAX_STACK; i++) {
+      var a = (i / CC.MAX_STACK) * Math.PI * 2;
+      var lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 10),
+        new THREE.MeshStandardMaterial({ color: 0x555a62, emissive: 0x000000 }));
+      lamp.position.set(Math.sin(a) * (r + 0.35), 0.06, Math.cos(a) * (r + 0.35));
+      g.add(lamp);
+      lamps.push(lamp);
+    }
+    g.position.set(team.pad.x, 0, team.pad.z);
+    return { group: g, lamps: lamps, ring: ring };
+  };
+
+  CC.makeRockModel = function (o, seed) {
+    var g = new THREE.Group();
+    var rng = CC.makeRng(seed);
+    var colors = [0xb7a186, 0xa58f74, 0xc2ad90];
+    g.add(box(o.w, o.h * 0.75, o.d, mat(colors[seed % 3]), 0, o.h * 0.375, 0));
+    g.add(box(o.w * 0.85, o.h * 0.3, o.d * 0.85, mat(colors[(seed + 1) % 3]), rng.range(-0.1, 0.1), o.h * 0.85, rng.range(-0.1, 0.1)));
+    // a few loose stones around the base
+    for (var i = 0; i < 3; i++) {
+      var st = box(rng.range(0.3, 0.6), rng.range(0.2, 0.4), rng.range(0.3, 0.6), mat(colors[i % 3]),
+        rng.range(-o.w / 2, o.w / 2), 0.12, (rng.next() < 0.5 ? -1 : 1) * (o.d / 2 + 0.25));
+      st.rotation.y = rng.range(0, 3);
+      g.add(st);
+    }
+    g.position.set(o.x, 0, o.z);
+    return g;
+  };
+
+  CC.modelMat = mat;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

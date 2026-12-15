@@ -1,0 +1,172 @@
+/* Crate Clash - the on-screen panels: teams, your unit, your pad, orders, minimap and messages. */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function Hud(onOrder) {
+    this.teamsEl = $('teams');
+    this.unitEl = $('unitCard');
+    this.padEl = $('padCard');
+    this.ordersEl = $('orders');
+    this.feedEl = $('feed');
+    this.noticeEl = $('notice');
+    this.mini = $('minimap');
+    this.miniCtx = this.mini.getContext('2d');
+    this.textT = 0;
+    this.noticeT = 0;
+    this.feed = [];
+    var self = this;
+    this.ordersEl.innerHTML = CC.ORDERS.map(function (o, i) {
+      return '<button data-order="' + o + '"><span class="key">' + (i + 1) + '</span>' + esc(CC.ORDER_NAMES[o]) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(this.ordersEl.querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function (e) { e.currentTarget.blur(); onOrder(b.getAttribute('data-order')); });
+    });
+  }
+
+  Hud.prototype.reset = function () {
+    this.feed = [];
+    this.feedEl.innerHTML = '';
+    this.noticeEl.classList.remove('show');
+  };
+
+  Hud.prototype.notice = function (text) {
+    this.noticeEl.textContent = text;
+    this.noticeEl.classList.add('show');
+    this.noticeT = 1.6;
+  };
+
+  Hud.prototype.log = function (html) {
+    this.feed.push({ html: html, t: 7 });
+    if (this.feed.length > 6) this.feed.shift();
+    this.renderFeed();
+  };
+
+  Hud.prototype.renderFeed = function () {
+    this.feedEl.innerHTML = this.feed.map(function (f) {
+      return '<div style="opacity:' + Math.min(1, f.t).toFixed(2) + '">' + f.html + '</div>';
+    }).join('');
+  };
+
+  function teamTag(t) { return '<b style="color:' + t.css + '">' + esc(t.name) + '</b>'; }
+
+  Hud.prototype.handleEvents = function (world, events) {
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      var t = e.team != null ? world.teams[e.team] : null;
+      switch (e.type) {
+        case 'notice': this.notice(e.text); break;
+        case 'built':
+          this.log(teamTag(t) + ' built a ' + esc(e.name));
+          if (e.team === 0) this.notice('Built: ' + e.name);
+          break;
+        case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teams[e.target])); break;
+        case 'hqDestroyed': this.log(teamTag(t) + ' base destroyed!'); break;
+        case 'eliminated': this.log(teamTag(t) + ' is out of the game'); break;
+        case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
+        case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
+        case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
+        case 'outOfAmmo': if (world.playerUnitId === e.unit) this.notice('Out of rockets'); break;
+        case 'hqHit':
+          if (e.team === 0 && world.time - (this.lastHqWarn || -99) > 8) { this.lastHqWarn = world.time; this.log('<b class="warn">Your base is under attack!</b>'); }
+          break;
+      }
+    }
+  };
+
+  Hud.prototype.update = function (world, dt) {
+    if (this.noticeT > 0) { this.noticeT -= dt; if (this.noticeT <= 0) this.noticeEl.classList.remove('show'); }
+    var feedChanged = false;
+    this.feed = this.feed.filter(function (f) { f.t -= dt; if (f.t < 1) feedChanged = true; return f.t > 0; });
+    if (feedChanged) this.renderFeed();
+    this.textT -= dt;
+    if (this.textT > 0) return;
+    this.textT = 0.12;
+    this.drawTeams(world);
+    this.drawUnit(world);
+    this.drawPad(world);
+    this.drawOrders(world);
+    this.drawMinimap(world);
+  };
+
+  Hud.prototype.drawTeams = function (world) {
+    this.teamsEl.innerHTML = world.teams.map(function (t) {
+      var frac = t.alive ? t.hq.hp / t.hq.maxHp : 0;
+      var units = world.teamUnits(t.id, true).length;
+      return '<div class="team' + (t.alive ? '' : ' out') + '">' +
+        '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
+        '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : 'out') + '</span></div>' +
+        '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
+    }).join('');
+  };
+
+  Hud.prototype.drawUnit = function (world) {
+    var u = world.playerUnit();
+    if (!u) { this.unitEl.innerHTML = '<div class="dim">Waiting for backup...</div>'; return; }
+    var w = CC.WEAPONS[u.weapon];
+    var frac = u.hp / u.maxHp;
+    var mates = world.teamUnits(0, true).length;
+    this.unitEl.innerHTML =
+      '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + '<span class="right dim">' + mates + ' in squad</span></div>' +
+      '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
+      '<div>' + esc(w.name) + (u.weapon === 'rocket' ? ' · ' + u.ammo + ' left' : '') + '</div>' +
+      '<div class="dim">' + (u.carrying ? 'Carrying a crate (E to drop)' : (u.canCarry ? 'Hands free' : 'Cannot carry crates')) + '</div>';
+  };
+
+  Hud.prototype.drawPad = function (world) {
+    var team = world.teams[0];
+    var n = team.pad.crates.length;
+    var u = world.playerUnit();
+    var onPad = u && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;
+    var recipe = CC.RECIPES[n];
+    var head = n === 0 ? 'Your pad is empty. Bring crates.' :
+      'Your pad: ' + n + ' crate' + (n > 1 ? 's' : '') + ' → ' + esc(recipe.name) +
+      (onPad ? ' <span class="key">B</span> build now' : ' (stand on it, press B)');
+    var strip = '';
+    for (var k = 1; k <= CC.MAX_STACK; k++) {
+      strip += '<span class="recipe' + (k === n ? ' on' : '') + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
+    }
+    this.padEl.innerHTML = '<div>' + head + '</div><div class="strip">' + strip + '</div>';
+  };
+
+  Hud.prototype.drawOrders = function (world) {
+    var cur = world.teams[0].squadOrder;
+    Array.prototype.forEach.call(this.ordersEl.querySelectorAll('button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-order') === cur);
+    });
+  };
+
+  Hud.prototype.drawMinimap = function (world) {
+    var c = this.miniCtx, W = this.mini.width, s = W / CC.WORLD.size;
+    function px(x) { return (x + CC.WORLD.half) * s; }
+    c.clearRect(0, 0, W, W);
+    c.fillStyle = 'rgba(40,70,35,0.85)';
+    c.fillRect(0, 0, W, W);
+    c.fillStyle = '#a8957a';
+    world.obstacles.forEach(function (o) { c.fillRect(px(o.x - o.w / 2), px(o.z - o.d / 2), o.w * s, o.d * s); });
+    world.teams.forEach(function (t) {
+      c.fillStyle = t.alive && t.hq.hp > 0 ? t.css : '#555';
+      c.fillRect(px(t.hq.x - 2), px(t.hq.z - 2), 4 * s, 4 * s);
+      c.strokeStyle = t.css;
+      c.lineWidth = 1.5;
+      c.beginPath(); c.arc(px(t.pad.x), px(t.pad.z), t.pad.r * s, 0, 7); c.stroke();
+    });
+    c.fillStyle = '#e0a860';
+    world.crates.forEach(function (cr) { if (cr.state !== 'pad') c.fillRect(px(cr.x) - 1.5, px(cr.z) - 1.5, 3, 3); });
+    var me = world.playerUnit();
+    world.units.forEach(function (u) {
+      c.fillStyle = world.teams[u.team].css;
+      var r = u.static ? 2.5 : (u.type === 'tank' ? 3.5 : 2.2);
+      c.beginPath(); c.arc(px(u.x), px(u.z), r, 0, 7); c.fill();
+    });
+    if (me) {
+      c.strokeStyle = '#fff'; c.lineWidth = 2;
+      c.beginPath(); c.arc(px(me.x), px(me.z), 4.5, 0, 7); c.stroke();
+    }
+  };
+
+  CC.Hud = Hud;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

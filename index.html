@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Crate Clash</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game" tabindex="0"></canvas>
+
+  <div id="hud">
+    <div id="teams" class="panel"></div>
+    <canvas id="minimap" width="180" height="180"></canvas>
+    <div id="feed"></div>
+    <div id="notice"></div>
+    <div id="unitCard" class="panel"></div>
+    <div id="padCard" class="panel"></div>
+    <div id="orders" class="panel"></div>
+    <button id="hintsBtn" title="Show or hide controls">? Controls <span class="key">H</span></button>
+    <div id="hints" class="panel">
+      <button id="hintsClose" title="Hide (H)">×</button>
+      <h3>How to play</h3>
+      <p>Grab crates that drop into the arena and stack them on your <b>pad</b> (the ringed circle in front of your base). Stand on the pad and press <span class="key">B</span>: the number of crates decides what you get. Destroy both enemy bases to win.</p>
+      <table>
+        <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></td><td>Move</td></tr>
+        <tr><td>Mouse · Left click</td><td>Aim · shoot (hold)</td></tr>
+        <tr><td><span class="key">E</span> or right click</td><td>Pick up or drop a crate</td></tr>
+        <tr><td><span class="key">B</span></td><td>Build from your pad</td></tr>
+        <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Switch to another squad member</td></tr>
+        <tr><td><span class="key">1</span>–<span class="key">4</span></td><td>Squad order: follow, defend, attack, gather</td></tr>
+        <tr><td>Wheel · <span class="key">M</span></td><td>Zoom · sound on/off</td></tr>
+        <tr><td><span class="key">P</span> or <span class="key">Esc</span></td><td>Pause</td></tr>
+      </table>
+      <p class="dim">You can steal the top crate from an enemy pad. They can steal from yours too.</p>
+    </div>
+  </div>
+
+  <div id="title" class="overlay">
+    <div class="card">
+      <h1>Crate <span>Clash</span></h1>
+      <p>Lead a squad of little robots. Stack crates on your pad to build troopers, grenadiers, heavies, turrets and tanks. Two AI teams want the same crates.</p>
+      <div class="recipes">
+        <div><b>1</b> Rocket Launcher</div><div><b>2</b> Trooper</div><div><b>3</b> Grenadier</div>
+        <div><b>4</b> Heavy</div><div><b>5</b> Turret</div><div><b>6</b> Tank</div>
+      </div>
+      <button id="startBtn">Start <span class="key">Enter</span></button>
+    </div>
+  </div>
+  <div id="pauseOv" class="overlay hidden">
+    <div class="card">
+      <h2>Paused</h2>
+      <button id="resumeBtn">Resume <span class="key">P</span></button>
+      <button id="restartBtn" class="ghost">New game <span class="key">R</span></button>
+    </div>
+  </div>
+  <div id="endOv" class="overlay hidden">
+    <div class="card">
+      <h2 id="endTitle"></h2>
+      <p id="endText"></p>
+      <p id="endStats" class="dim"></p>
+      <button id="againBtn">Play again <span class="key">R</span></button>
+    </div>
+  </div>
+
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/core/util.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/pathfind.js"></script>
+  <script src="js/core/world.js"></script>
+  <script src="js/core/ai.js"></script>
+  <script src="js/render/models.js"></script>
+  <script src="js/render/renderer.js"></script>
+  <script src="js/ui/input.js"></script>
+  <script src="js/ui/sound.js"></script>
+  <script src="js/ui/hud.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

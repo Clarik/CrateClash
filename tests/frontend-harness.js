@@ -1,0 +1,68 @@
+// Headless check of the browser code: runs index.html scripts with a fake page and a stubbed WebGL renderer,
+// plays a few minutes of frames with key presses, and prints OK if nothing threw.
+var path = require('path'), fs = require('fs'), vm = require('vm');
+var root = process.argv[2] || path.join(__dirname, '..');
+function noop() {}
+function ctx2d() { return new Proxy({}, { get: function (t, k) { if (k in t) return t[k]; if (k === 'measureText') return function () { return { width: 10 }; }; if (k === 'createLinearGradient' || k === 'createRadialGradient') return function () { return { addColorStop: noop }; }; if (k === 'getImageData') return function () { return { data: new Uint8ClampedArray(4) }; }; return noop; }, set: function (t, k, v) { t[k] = v; return true; } }); }
+var listeners = {};
+function el(id) {
+  var e = { id: id, style: {}, children: [], textContent: '', innerHTML: '', width: 300, height: 150, clientWidth: 1280, clientHeight: 720,
+    classList: { _s: new Set(['hidden']), add: function (c) { this._s.add(c); }, remove: function (c) { this._s.delete(c); }, contains: function (c) { return this._s.has(c); }, toggle: function (c, f) { if (f === undefined) f = !this._s.has(c); f ? this._s.add(c) : this._s.delete(c); return f; } },
+    _l: {}, addEventListener: function (t, f) { (this._l[t] = this._l[t] || []).push(f); }, removeEventListener: noop,
+    fire: function (t, ev) { (this._l[t] || []).forEach(function (f) { f(Object.assign({ preventDefault: noop, stopPropagation: noop, currentTarget: e, target: e, button: 0, key: '' }, ev || {})); }); },
+    appendChild: function (c) { this.children.push(c); return c; }, removeChild: noop, insertBefore: function (c) { return c; },
+    querySelectorAll: function () { return orderBtns; }, querySelector: function () { return el('q'); },
+    getContext: function () { return ctx2d(); }, getBoundingClientRect: function () { return { left: 0, top: 0, width: 1280, height: 720 }; },
+    setAttribute: function (k, v) { this['attr_' + k] = v; }, getAttribute: function (k) { return this['attr_' + k]; }, blur: noop, focus: noop, focusable: true };
+  return e;
+}
+var els = {};
+var orderBtns = ['follow', 'defend', 'attack', 'gather'].map(function (o) { var b = el('ob'); b.attr_data_order = o; b.setAttribute('data-order', o); return b; });
+var document = { getElementById: function (id) { return els[id] || (els[id] = el(id)); }, createElement: function (t) { return el(t); }, querySelectorAll: function () { return orderBtns; }, querySelector: function () { return el('q'); }, body: el('body'), addEventListener: noop, hidden: false };
+var win = el('window'); win.innerWidth = 1280; win.innerHeight = 720; win.devicePixelRatio = 1;
+var rafQ = [];
+var store = {};
+var sandbox = { console: console, document: document, window: win, Math: Math, Date: Date, setTimeout: setTimeout, clearTimeout: clearTimeout, performance: { now: function () { return Date.now(); } },
+  localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = String(v); } },
+  requestAnimationFrame: function (f) { rafQ.push(f); return rafQ.length; }, navigator: { userAgent: 'node' }, AudioContext: undefined, Float32Array: Float32Array, Uint8Array: Uint8Array, Uint8ClampedArray: Uint8ClampedArray, Uint16Array: Uint16Array, Uint32Array: Uint32Array, Int32Array: Int32Array, Int8Array: Int8Array, Int16Array: Int16Array, Float64Array: Float64Array, ArrayBuffer: ArrayBuffer, DataView: DataView, Map: Map, Set: Set, WeakMap: WeakMap, Symbol: Symbol, Promise: Promise, Error: Error, JSON: JSON };
+sandbox.self = sandbox; sandbox.globalThis = sandbox;
+win.addEventListener = function (t, f) { (listeners[t] = listeners[t] || []).push(f); };
+vm.createContext(sandbox);
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var scripts = []; html.replace(/<script src="([^"]+)"/g, function (m, s) { scripts.push(s); });
+scripts.forEach(function (s) {
+  vm.runInContext(fs.readFileSync(path.join(root, s), 'utf8'), sandbox, { filename: s });
+  if (s.indexOf('three.min.js') >= 0) {
+    var T = sandbox.THREE;
+    var renders = 0;
+    T.WebGLRenderer = function () { this.shadowMap = {}; this.domElement = el('c'); this.info = { render: {} }; };
+    T.WebGLRenderer.prototype = { setPixelRatio: noop, setSize: noop, setClearColor: noop, render: function (sc, cam) { renders++; sc.updateMatrixWorld(); }, dispose: noop };
+    T.CanvasTexture = function () { this.isTexture = true; this.image = {}; this.needsUpdate = false; this.repeat = new T.Vector2(); this.offset = new T.Vector2(); this.wrapS = this.wrapT = 0; this.clone = function () { return this; }; this.dispose = noop; };
+  }
+});
+if (scripts.length < 10) throw new Error('scripts missing');
+function key(k, down) { (listeners[down ? 'keydown' : 'keyup'] || []).forEach(function (f) { f({ key: k, code: k, preventDefault: noop, target: document.body, repeat: false }); }); }
+var t = 0;
+function frames(n, each) { for (var i = 0; i < n; i++) { t += 16.7; var q = rafQ; rafQ = []; q.forEach(function (f) { f(t); }); if (each) each(i); } }
+frames(5);
+document.getElementById('startBtn').fire('click');
+var canvas = document.getElementById('game');
+canvas.fire('mousemove', { clientX: 700, clientY: 300 }); canvas.fire('mouseenter');
+canvas.fire('mousedown', { button: 0, clientX: 700, clientY: 300 });
+key('w', true);
+frames(600, function (i) {
+  if (i === 100) key('w', false), key('a', true);
+  if (i === 200) key('a', false), key('e', true), key('e', false);
+  if (i === 250) key('b', true), key('b', false);
+  if (i === 300) key('Tab', true), key('Tab', false);
+  if (i === 320) key('3', true), key('3', false);
+  if (i === 340) key('h', true), key('h', false);
+  if (i === 400) key('p', true), key('p', false);
+  if (i === 420) key('p', true), key('p', false);
+  if (i === 450) canvas.fire('wheel', { deltaY: 100 });
+  if (i === 460) canvas.fire('mousedown', { button: 2, clientX: 640, clientY: 400 });
+});
+orderBtns[2].fire('click');
+// long run with AI controlling: just let it go
+frames(60 * Number(process.argv[3] || 120));
+console.log('OK');

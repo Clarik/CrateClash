@@ -1,0 +1,65 @@
+/* Crate Clash - keyboard and mouse. Holds the current state and calls back on key presses. */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+
+  function Input(canvas, actions) {
+    this.canvas = canvas;
+    this.actions = actions;      // { name: function } called on key presses
+    this.keys = {};
+    this.mouse = { nx: 0, ny: 0, inside: false };
+    this.fire = false;
+    var self = this;
+
+    window.addEventListener('keydown', function (e) {
+      var k = e.key.toLowerCase();
+      if (e.key === 'Tab') e.preventDefault();
+      if (k === ' ' || k.indexOf('arrow') === 0) e.preventDefault();
+      if (e.repeat) { self.keys[k] = true; return; }
+      self.keys[k] = true;
+      var map = {
+        e: 'carry', b: 'build', tab: 'cycle', q: 'cycle',
+        '1': 'follow', '2': 'defend', '3': 'attack', '4': 'gather',
+        h: 'hints', p: 'pause', escape: 'pause', r: 'restart', enter: 'start'
+      };
+      var act = map[k];
+      if (act && self.actions[act]) self.actions[act]();
+    });
+    window.addEventListener('keyup', function (e) { self.keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('blur', function () { self.keys = {}; self.fire = false; });
+
+    canvas.addEventListener('mousemove', function (e) { self.setMouse(e); });
+    canvas.addEventListener('mouseenter', function () { self.mouse.inside = true; });
+    canvas.addEventListener('mouseleave', function () { self.mouse.inside = false; self.fire = false; });
+    canvas.addEventListener('mousedown', function (e) {
+      self.setMouse(e);
+      if (e.button === 0) self.fire = true;
+      if (e.button === 2 && self.actions.carry) self.actions.carry();
+    });
+    window.addEventListener('mouseup', function (e) { if (e.button === 0) self.fire = false; });
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      if (self.actions.zoom) self.actions.zoom(e.deltaY > 0 ? 1 : -1);
+    }, { passive: false });
+  }
+
+  Input.prototype.setMouse = function (e) {
+    var r = this.canvas.getBoundingClientRect();
+    this.mouse.nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    this.mouse.ny = -((e.clientY - r.top) / r.height) * 2 + 1;
+    this.mouse.inside = true;
+  };
+
+  /** Movement on the ground: screen up is -z. */
+  Input.prototype.move = function () {
+    var k = this.keys;
+    var x = (k.d || k.arrowright ? 1 : 0) - (k.a || k.arrowleft ? 1 : 0);
+    var z = (k.s || k.arrowdown ? 1 : 0) - (k.w || k.arrowup ? 1 : 0);
+    return { x: x, z: z };
+  };
+
+  Input.prototype.firing = function () { return this.fire || !!this.keys[' ']; };
+
+  CC.Input = Input;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
