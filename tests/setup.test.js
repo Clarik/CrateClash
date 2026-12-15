@@ -7,14 +7,14 @@ test('setup: broken or missing saves turn into a playable default', () => {
     const s = CC.normalizeSetup(bad);
     assert.strictEqual(s.aiTeams, 2);
     assert.strictEqual(s.difficulty, 'normal');
-    assert.deepStrictEqual(s.teams.map(t => t.color), ['blue', 'red', 'gold']);
+    assert.deepStrictEqual(s.teams.map(t => t.color), ['blue', 'red', 'gold', 'green']);
   }
 });
 
 test('setup: no two teams share a colour', () => {
   const s = CC.normalizeSetup({ teams: [{ color: 'green' }, { color: 'green' }, { color: 'pink' }] });
   const colors = s.teams.map(t => t.color);
-  assert.strictEqual(new Set(colors).size, 3, colors.join());
+  assert.strictEqual(new Set(colors).size, 4, colors.join());
   assert.strictEqual(colors[0], 'green');
   assert.strictEqual(colors[2], 'pink');
 });

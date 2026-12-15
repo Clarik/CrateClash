@@ -21,13 +21,15 @@
     this.crateTimer = CC.CRATE_INTERVAL;
     this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false };
 
-    this.obstacles = CC.MAP.obstacles.map(function (o) {
+    this.mapKey = CC.MAPS[opts.map] ? opts.map : 'hills';
+    this.map = CC.useMap(this.mapKey);
+    this.obstacles = this.map.obstacles.map(function (o) {
       return { x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, kind: o.kind || 'rock' };
     });
 
     var self = this;
     // opts.teams: team definitions from the setup screen (CC.makeTeams); defaults to the three standard teams
-    var defs = opts.teams && opts.teams.length >= 2 ? opts.teams : CC.TEAMS;
+    var defs = opts.teams && opts.teams.length >= 2 ? opts.teams : CC.makeTeams(CC.defaultSetup(), this.mapKey);
     this.teams = defs.map(function (t, i) { return self.makeTeam(Object.assign({}, t, { id: i, isPlayer: i === 0 })); });
     this.solids = this.obstacles.concat(this.teams.map(function (t) { return t.hq; }));
     this.grid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_INFLATE);
@@ -200,6 +202,7 @@
       // climbing a slope is slower
       var rise = CC.heightAt(u.x + dx / len * 0.5, u.z + dz / len * 0.5) - CC.heightAt(u.x, u.z);
       if (rise > 0) spd *= 1 - CC.clamp(rise * 0.9, 0, 0.4);
+      spd *= CC.zoneSpeed(u.x, u.z); // deep snow and fords slow you down, ice speeds you up
       tx = dx / len * spd; tz = dz / len * spd;
     }
     var k = Math.min(1, dt * 12);

@@ -26,15 +26,19 @@
   /** What a fresh game uses. */
   CC.defaultSetup = function () {
     return {
-      aiTeams: 2,
+      mode: 'play',          // 'play' or 'watch' (spectator: every team is AI)
+      map: 'hills',          // a CC.MAPS key or 'random'
+      aiTeams: 2,            // AI opponents, 1 to 3
       difficulty: 'normal',
       teams: [
         { name: '', color: 'blue' },
         { name: '', color: 'red' },
-        { name: '', color: 'gold' }
+        { name: '', color: 'gold' },
+        { name: '', color: 'green' }
       ]
     };
   };
+  CC.MAX_AI = 3;
 
   /** Keep only letters, digits, spaces and a little punctuation; trim to NAME_MAX. */
   CC.cleanName = function (s) {
@@ -50,12 +54,14 @@
     var d = CC.defaultSetup();
     s = s && typeof s === 'object' ? s : {};
     var out = {
-      aiTeams: s.aiTeams === 1 ? 1 : 2,
+      mode: s.mode === 'watch' ? 'watch' : 'play',
+      map: s.map === 'random' || (CC.MAPS && CC.MAPS[s.map]) ? s.map : 'hills',
+      aiTeams: s.aiTeams === 1 || s.aiTeams === 2 || s.aiTeams === 3 ? s.aiTeams : 2,
       difficulty: CC.DIFFICULTY && CC.DIFFICULTY[s.difficulty] ? s.difficulty : 'normal',
       teams: []
     };
     var used = {};
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
       var t = (s.teams && s.teams[i]) || {};
       var key = colorByKey(t.color) ? t.color : d.teams[i].color;
       if (used[key]) {
@@ -69,25 +75,34 @@
     return out;
   };
 
+  /** The map a setup plays on; 'random' picks one with rand() (0..1). */
+  CC.resolveMap = function (setup, rand) {
+    var s = CC.normalizeSetup(setup);
+    if (s.map !== 'random') return s.map;
+    var r = rand ? rand() : Math.random();
+    return CC.MAP_KEYS[Math.min(CC.MAP_KEYS.length - 1, Math.floor(r * CC.MAP_KEYS.length))];
+  };
+
   /**
-   * Team definitions for World from a setup. Base spots stay fixed (player south, AI north-west and north-east);
-   * with one AI team it takes the north-west base and plays a balanced style.
+   * Team definitions for World from a setup: the first team plus 1 to 3 AI teams, on the map's base spots
+   * for that many teams. In watch mode the first team is an AI team too.
    */
-  CC.makeTeams = function (setup) {
+  CC.makeTeams = function (setup, mapKey) {
     var s = CC.normalizeSetup(setup);
     var count = 1 + s.aiTeams;
+    var spots = CC.baseSpots(mapKey || (s.map !== 'random' ? s.map : 'hills'), count);
     var out = [];
     for (var i = 0; i < count; i++) {
-      var slot = CC.TEAMS[i];
+      var slot = CC.TEAMS[i] || {};
       var c = colorByKey(s.teams[i].color);
       out.push({
         id: i,
         name: s.teams[i].name || c.name,
         color: c.hex,
         css: css(c.hex),
-        isPlayer: i === 0,
-        base: { x: slot.base.x, z: slot.base.z },
-        style: count === 2 && i === 1 ? 'balanced' : slot.style
+        isPlayer: i === 0 && s.mode === 'play',
+        base: { x: spots[i][0], z: spots[i][1] },
+        style: (count === 2 && i === 1) || !slot.style ? 'balanced' : slot.style
       });
     }
     return out;

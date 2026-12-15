@@ -22,7 +22,7 @@
 
   /** Height of the top of an obstacle box (it sits on the ground at its center). */
   CC.solidTop = function (b) {
-    return (b.h || 3) + CC.heightAt(b.x, b.z);
+    return (b.h != null ? b.h : 3) + CC.heightAt(b.x, b.z);
   };
 
   /** True if the straight segment between two points passes near any hill (cheap pre-check). */
