@@ -82,6 +82,38 @@ frames(600, function (i) {
   if (i === 460) canvas.fire('mousedown', { button: 2, clientX: 640, clientY: 400 });
 });
 orderBtns[2].fire('click');
+// resets: each asks first, No leaves the match alone, Yes does it
+function hidden(id) { return document.getElementById(id).classList.contains('hidden'); }
+function expect(ok, what) { if (!ok) throw new Error(what); }
+key('r', true); key('r', false);
+expect(!hidden('confirmOv'), 'R should ask before restarting');
+key('n', true); key('n', false);
+expect(hidden('confirmOv') && hidden('pauseOv'), 'No should go back to the match');
+frames(30);
+key('p', true); key('p', false);
+document.getElementById('restartBtn').fire('click');
+expect(!hidden('confirmOv') && hidden('pauseOv'), 'Restart button should ask');
+key('Escape', true); key('Escape', false);
+expect(hidden('confirmOv') && !hidden('pauseOv'), 'Esc should cancel back to the pause menu');
+key('r', true); key('r', false);
+key('y', true); key('y', false);
+expect(hidden('confirmOv') && hidden('pauseOv') && hidden('title'), 'Yes should restart straight into play');
+frames(60);
+key('t', true); key('t', false);
+expect(!hidden('confirmOv'), 'T should ask before leaving the match');
+document.getElementById('confirmYes').fire('click');
+expect(!hidden('title') && hidden('confirmOv'), 'team setup should show the title screen');
+frames(30);
+store['crateclash.setup'] = JSON.stringify({ aiTeams: 1, difficulty: 'hard', teams: [{ name: 'X', color: 'pink' }] });
+document.getElementById('resetSetupBtn').fire('click');
+expect(!hidden('confirmOv'), 'reset setup should ask');
+key('Enter', true); key('Enter', false);
+var reset = JSON.parse(store['crateclash.setup']);
+expect(reset.aiTeams === 2 && reset.difficulty === 'normal' && reset.teams[0].color === 'blue' && reset.teams[0].name === '', 'setup not reset: ' + store['crateclash.setup']);
+expect(!hidden('title'), 'Enter on the question should not start the match');
+document.getElementById('startBtn').fire('click');
+expect(hidden('title'), 'start again');
+console.log('resets ok');
 // long run with AI controlling: just let it go
 frames(60 * Number(process.argv[3] || 120));
 console.log('OK');

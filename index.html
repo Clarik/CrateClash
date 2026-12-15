@@ -31,6 +31,7 @@
         <tr><td><span class="key">1</span>–<span class="key">4</span></td><td>Squad order: follow, defend, attack, gather</td></tr>
         <tr><td>Wheel · <span class="key">M</span></td><td>Zoom · sound on/off</td></tr>
         <tr><td><span class="key">P</span> or <span class="key">Esc</span></td><td>Pause</td></tr>
+        <tr><td><span class="key">R</span> · <span class="key">T</span></td><td>Restart match · back to team setup (asks first)</td></tr>
       </table>
       <p class="dim">Guns beat troopers, rockets and tank shells beat heavies and tanks, grenades and rockets wreck turrets and bases. Hills give longer range and harder hits, and a hill crest stops low shots. Green kits repair your base when dropped on your pad; striped armory crates hand you a Long Rifle or Scattergun. You can steal the top crate from an enemy pad, and they can steal from yours.</p>
     </div>
@@ -45,6 +46,7 @@
         <div><b>4</b> Heavy</div><div><b>5</b> Turret</div><div><b>6</b> Tank</div>
       </div>
       <div id="setup" class="choice"></div>
+      <div><button id="resetSetupBtn" class="ghost small">Reset setup to defaults</button></div>
       <button id="startBtn">Start <span class="key">Enter</span></button>
     </div>
   </div>
@@ -52,7 +54,8 @@
     <div class="card">
       <h2>Paused</h2>
       <button id="resumeBtn">Resume <span class="key">P</span></button>
-      <button id="restartBtn" class="ghost">New game <span class="key">R</span></button>
+      <button id="restartBtn" class="ghost">Restart match <span class="key">R</span></button>
+      <button id="setupBtn" class="ghost">Team setup <span class="key">T</span></button>
     </div>
   </div>
   <div id="endOv" class="overlay hidden">
@@ -61,6 +64,15 @@
       <p id="endText"></p>
       <p id="endStats" class="dim"></p>
       <button id="againBtn">Play again <span class="key">R</span></button>
+      <button id="endSetupBtn" class="ghost">Team setup <span class="key">T</span></button>
+    </div>
+  </div>
+  <div id="confirmOv" class="overlay hidden">
+    <div class="card">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <button id="confirmYes">Yes <span class="key">Y</span></button>
+      <button id="confirmNo" class="ghost">No <span class="key">N</span></button>
     </div>
   </div>
 

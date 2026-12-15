@@ -77,6 +77,12 @@
     return { el: row, name: name, swatches: swatches };
   };
 
+  /** Back to the default teams, colours, two AI teams and Normal. */
+  SetupScreen.prototype.reset = function () {
+    this.setup = CC.defaultSetup();
+    this.changed();
+  };
+
   /** Give team i the colour; a team already wearing it takes team i's old colour. */
   SetupScreen.prototype.pickColor = function (i, key) {
     var teams = this.setup.teams;

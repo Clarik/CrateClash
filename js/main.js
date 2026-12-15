@@ -25,7 +25,7 @@
   try { setup = JSON.parse(store('crateclash.setup') || 'null'); } catch (e) { setup = null; }
   if (!setup) { setup = CC.defaultSetup(); setup.difficulty = store('crateclash.difficulty') || 'normal'; }
   setup = CC.normalizeSetup(setup);
-  new CC.SetupScreen(document.getElementById('setup'), setup, function (s) {
+  var setupScreen = new CC.SetupScreen(document.getElementById('setup'), setup, function (s) {
     setup = s;
     store('crateclash.setup', JSON.stringify(s));
     if (!started) newGame(); // the arena behind the title shows the new colours
@@ -62,6 +62,62 @@
     pauseOv.classList.toggle('hidden', !paused);
   }
 
+  // --- resets, each behind a yes/no question so a stray key press can't throw a match away ---
+  var confirmOv = document.getElementById('confirmOv');
+  var confirmYes = null, confirmNo = null;
+  function ask(heading, text, yes, no) {
+    document.getElementById('confirmTitle').textContent = heading;
+    document.getElementById('confirmText').textContent = text;
+    confirmYes = yes;
+    confirmNo = no || null;
+    confirmOv.classList.remove('hidden');
+  }
+  function answer(ok) {
+    if (!confirmYes) return false;
+    var f = ok ? confirmYes : confirmNo;
+    confirmYes = confirmNo = null;
+    confirmOv.classList.add('hidden');
+    if (f) f();
+    return true;
+  }
+  /** Same teams, colours and difficulty, fresh match. */
+  function restartMatch() {
+    newGame();
+    started = true;
+    paused = false;
+    pauseOv.classList.add('hidden');
+    canvas.focus();
+  }
+  /** Leave the match and show the title screen with the team setup. */
+  function toSetup() {
+    started = false;
+    paused = false;
+    pauseOv.classList.add('hidden');
+    newGame();
+    title.classList.remove('hidden');
+  }
+  function askRestart() {
+    if (!started) return;
+    if (ended) { restartMatch(); return; } // the match is over: nothing to lose
+    var wasPaused = paused;
+    setPaused(true);
+    pauseOv.classList.add('hidden');
+    ask('Restart match?', 'This match ends and a new one starts with the same teams.', restartMatch,
+      function () { if (wasPaused) pauseOv.classList.remove('hidden'); else setPaused(false); });
+  }
+  function askSetup() {
+    if (!started) return;
+    if (ended) { toSetup(); return; }
+    var wasPaused = paused;
+    setPaused(true);
+    pauseOv.classList.add('hidden');
+    ask('Back to team setup?', 'This match ends. You can change teams, colours and difficulty before the next one.', toSetup,
+      function () { if (wasPaused) pauseOv.classList.remove('hidden'); else setPaused(false); });
+  }
+  function askResetSetup() {
+    ask('Reset team setup?', 'Names, colours, rivals and difficulty go back to the defaults.', function () { setupScreen.reset(); });
+  }
+
   function showHints(show) {
     hints.classList.toggle('hidden', !show);
     store('crateclash.hints', show ? 'shown' : 'hidden');
@@ -76,9 +132,12 @@
     attack: function () { world.setSquadOrder('attack'); },
     gather: function () { world.setSquadOrder('gather'); },
     hints: function () { showHints(hints.classList.contains('hidden')); },
-    pause: function () { if (!started) return; setPaused(!paused); },
-    restart: function () { if (ended || paused) { newGame(); started = true; paused = false; pauseOv.classList.add('hidden'); } },
-    start: function () { if (!started || ended) start(); },
+    pause: function () { if (answer(false)) return; if (!started) return; setPaused(!paused); },
+    restart: function () { if (!confirmYes) askRestart(); },
+    toSetup: function () { if (!confirmYes) askSetup(); },
+    start: function () { if (answer(true)) return; if (!started || ended) start(); },
+    yes: function () { answer(true); },
+    no: function () { answer(false); },
     zoom: function (dir) { renderer.zoom = CC.clamp(renderer.zoom + dir * 0.08, 0.6, 1.5); }
   });
   window.addEventListener('keydown', function (e) {
@@ -93,8 +152,13 @@
 
   document.getElementById('startBtn').addEventListener('click', start);
   document.getElementById('resumeBtn').addEventListener('click', function () { setPaused(false); });
-  document.getElementById('restartBtn').addEventListener('click', function () { newGame(); started = true; setPaused(false); });
-  document.getElementById('againBtn').addEventListener('click', function () { newGame(); started = true; paused = false; });
+  document.getElementById('restartBtn').addEventListener('click', askRestart);
+  document.getElementById('setupBtn').addEventListener('click', askSetup);
+  document.getElementById('againBtn').addEventListener('click', restartMatch);
+  document.getElementById('endSetupBtn').addEventListener('click', toSetup);
+  document.getElementById('resetSetupBtn').addEventListener('click', function (e) { e.currentTarget.blur(); askResetSetup(); });
+  document.getElementById('confirmYes').addEventListener('click', function () { answer(true); });
+  document.getElementById('confirmNo').addEventListener('click', function () { answer(false); });
   document.getElementById('hintsBtn').addEventListener('click', function (e) { e.currentTarget.blur(); showHints(hints.classList.contains('hidden')); });
   document.getElementById('hintsClose').addEventListener('click', function () { showHints(false); });
   window.addEventListener('resize', function () { renderer.resize(); });
