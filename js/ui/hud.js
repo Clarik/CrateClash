@@ -6,7 +6,11 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  function Hud(onOrder) {
+  function Hud(onOrder, onSpeed) {
+    this.hudEl = $('hud');
+    this.watchEl = $('watchBar');
+    this.onSpeed = onSpeed;
+    this.watching = false;
     this.teamsEl = $('teams');
     this.unitEl = $('unitCard');
     this.padEl = $('padCard');
@@ -26,6 +30,28 @@
       b.addEventListener('click', function (e) { e.currentTarget.blur(); onOrder(b.getAttribute('data-order')); });
     });
   }
+
+  /** Watching the AI: no unit, pad or orders panels; a bar with the camera and speed instead. */
+  Hud.prototype.setWatching = function (on) {
+    this.watching = !!on;
+    this.hudEl.classList.toggle('watch', this.watching);
+    this.watchKey = null;
+  };
+
+  Hud.prototype.drawWatch = function (world, spec) {
+    var keyNow = spec.label(world) + '|' + spec.speed() + '|' + (world.overtime ? 1 : 0);
+    if (keyNow === this.watchKey) return;
+    this.watchKey = keyNow;
+    var self = this;
+    var btns = CC.WATCH_SPEEDS.map(function (v, i) {
+      return '<button data-speed="' + i + '" class="' + (!spec.held && spec.speedIdx === i ? 'on' : '') + '"><span class="key">' + (i + 1) + '</span> ' + v + 'x</button>';
+    }).join('') + '<button data-speed="hold" class="' + (spec.held ? 'on' : '') + '"><span class="key">Space</span> ' + (spec.held ? 'Carry on' : 'Hold') + '</button>';
+    this.watchEl.innerHTML = '<div>Watching · ' + esc(spec.label(world)) + (world.overtime ? ' · <b class="warn">Overtime</b>' : '') +
+      ' <span class="dim">(Tab next team, F action, WASD free)</span></div><div class="speeds">' + btns + '</div>';
+    Array.prototype.forEach.call(this.watchEl.querySelectorAll('button') || [], function (b) {
+      b.addEventListener('click', function (e) { e.currentTarget.blur(); if (self.onSpeed) self.onSpeed(b.getAttribute('data-speed')); });
+    });
+  };
 
   Hud.prototype.reset = function () {
     this.feed = [];
@@ -79,6 +105,13 @@
           break;
         case 'repaired': this.log(teamTag(t) + ' used a repair kit' + (e.team === 0 ? ': base fixed, ' + e.healed + ' units patched up' : '')); break;
         case 'retreatWave': this.log(teamTag(t) + ' fell back from its attack'); break;
+        case 'adapt': {
+          var moods = { press: 'is pressing its lead', 'dig in': 'is digging in to save its base', rebuild: 'is rebuilding its army', steady: 'has steadied' };
+          if (this.watching || e.team !== 0) this.log(teamTag(t) + ' ' + (moods[e.mood] || 'changes its plan'));
+          break;
+        }
+        case 'strategy': this.log(teamTag(t) + ' switches plan to <b>' + esc(CC.AI_STYLES[e.strategy].name) + '</b>'); break;
+        case 'overtime': this.log('<b class="warn">Overtime: every base starts to crumble</b>'); this.notice('Overtime!'); break;
         case 'hqHit':
           if (e.team === 0 && world.time - (this.lastHqWarn || -99) > 8) { this.lastHqWarn = world.time; this.log('<b class="warn">Your base is under attack!</b>'); }
           break;
@@ -95,9 +128,11 @@
     if (this.textT > 0) return;
     this.textT = 0.12;
     this.drawTeams(world);
-    this.drawUnit(world);
-    this.drawPad(world);
-    this.drawOrders(world);
+    if (!this.watching) {
+      this.drawUnit(world);
+      this.drawPad(world);
+      this.drawOrders(world);
+    }
     this.drawMinimap(world);
   };
 
@@ -108,6 +143,7 @@
       return '<div class="team' + (t.alive ? '' : ' out') + '">' +
         '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
         '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : 'out') + '</span></div>' +
+        (t.isPlayer || !t.brain ? '' : '<div class="sub">' + esc(t.brain.style.name) + (t.alive && t.brain.adapt !== 'steady' ? ' · <span class="mood">' + esc(t.brain.adapt) + '</span>' : '') + (t.alive ? ' · ' + t.stats.kills + ' KOs' : '') + '</div>') +
         '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
     }).join('');
   };

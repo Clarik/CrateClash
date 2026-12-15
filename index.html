@@ -17,12 +17,13 @@
     <div id="unitCard" class="panel"></div>
     <div id="padCard" class="panel"></div>
     <div id="orders" class="panel"></div>
+    <div id="watchBar" class="panel"></div>
     <button id="hintsBtn" title="Show or hide controls">? Controls <span class="key">H</span></button>
     <div id="hints" class="panel">
       <button id="hintsClose" title="Hide (H)">×</button>
-      <h3>How to play</h3>
-      <p>Grab crates that drop into the arena and stack them on your <b>pad</b> (the ringed circle in front of your base). Stand on the pad and press <span class="key">B</span>: the number of crates decides what you get. Destroy every enemy base to win.</p>
-      <table>
+      <h3 class="playOnly">How to play</h3>
+      <p class="playOnly">Grab crates that drop into the arena and stack them on your <b>pad</b> (the ringed circle in front of your base). Stand on the pad and press <span class="key">B</span>: the number of crates decides what you get. Destroy every enemy base to win.</p>
+      <table class="playOnly">
         <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></td><td>Move</td></tr>
         <tr><td>Mouse · Left click</td><td>Aim · shoot (hold)</td></tr>
         <tr><td><span class="key">E</span> or right click</td><td>Pick up or drop a crate</td></tr>
@@ -33,21 +34,32 @@
         <tr><td><span class="key">P</span> or <span class="key">Esc</span></td><td>Pause</td></tr>
         <tr><td><span class="key">R</span> · <span class="key">T</span></td><td>Restart match · back to team setup (asks first)</td></tr>
       </table>
-      <p class="dim">Guns beat troopers, rockets and tank shells beat heavies and tanks, grenades and rockets wreck turrets and bases. Hills give longer range and harder hits, and a hill crest stops low shots. Green kits repair your base when dropped on your pad; striped armory crates hand you a Long Rifle or Scattergun. You can steal the top crate from an enemy pad, and they can steal from yours.</p>
+      <h3 class="watchOnly">Watching the AI</h3>
+      <p class="watchOnly">Every team is run by the AI, each with its own plan. Teams change their mood as the match turns and may switch plans after failed attacks. After 10 minutes every base starts to crumble, so a match always ends.</p>
+      <table class="watchOnly">
+        <tr><td><span class="key">1</span><span class="key">2</span><span class="key">3</span><span class="key">4</span></td><td>Speed 1x, 2x, 4x, 8x</td></tr>
+        <tr><td><span class="key">Space</span></td><td>Hold or carry on</td></tr>
+        <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Follow the next team</td></tr>
+        <tr><td><span class="key">F</span></td><td>Follow the action</td></tr>
+        <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> · wheel</td><td>Free camera · zoom</td></tr>
+        <tr><td><span class="key">P</span> or <span class="key">Esc</span></td><td>Menu</td></tr>
+        <tr><td><span class="key">R</span> · <span class="key">T</span></td><td>Restart match · back to team setup (asks first)</td></tr>
+      </table>
+      <p class="dim playOnly">Guns beat troopers, rockets and tank shells beat heavies and tanks, grenades and rockets wreck turrets and bases. Hills give longer range and harder hits, and a hill crest stops low shots. Green kits repair your base when dropped on your pad; striped armory crates hand you a Long Rifle or Scattergun. You can steal the top crate from an enemy pad, and they can steal from yours.</p>
     </div>
   </div>
 
   <div id="title" class="overlay">
     <div class="card">
       <h1>Crate <span>Clash</span></h1>
-      <p>Lead a squad of little robots. Stack crates on your pad to build troopers, grenadiers, heavies, turrets and tanks. Rival AI teams want the same crates. Pick your colours and names below.</p>
+      <p>Lead a squad of little robots. Stack crates on your pad to build troopers, grenadiers, heavies, turrets and tanks. Rival AI teams want the same crates. Pick your colours, names and map below, or sit back and watch the AI teams fight.</p>
       <div class="recipes">
         <div><b>1</b> Rocket Launcher</div><div><b>2</b> Trooper</div><div><b>3</b> Grenadier</div>
         <div><b>4</b> Heavy</div><div><b>5</b> Turret</div><div><b>6</b> Tank</div>
       </div>
       <div id="setup" class="choice"></div>
       <div><button id="resetSetupBtn" class="ghost small">Reset setup to defaults</button></div>
-      <button id="startBtn">Start <span class="key">Enter</span></button>
+      <button id="startBtn"><span id="startText">Start</span> <span class="key">Enter</span></button>
     </div>
   </div>
   <div id="pauseOv" class="overlay hidden">
@@ -63,7 +75,7 @@
       <h2 id="endTitle"></h2>
       <p id="endText"></p>
       <p id="endStats" class="dim"></p>
-      <button id="againBtn">Play again <span class="key">R</span></button>
+      <button id="againBtn"><span id="againText">Play again</span> <span class="key">R</span></button>
       <button id="endSetupBtn" class="ghost">Team setup <span class="key">T</span></button>
     </div>
   </div>
@@ -90,6 +102,7 @@
   <script src="js/ui/input.js"></script>
   <script src="js/ui/sound.js"></script>
   <script src="js/ui/hud.js"></script>
+  <script src="js/ui/spectator.js"></script>
   <script src="js/ui/setup-screen.js"></script>
   <script src="js/main.js"></script>
 </body>

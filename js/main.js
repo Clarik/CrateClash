@@ -7,8 +7,12 @@
   var canvas = document.getElementById('game');
   var renderer = new CC.Renderer(canvas);
   var sound = new CC.Sound();
-  var hud = new CC.Hud(function (order) { if (world) world.setSquadOrder(order); });
+  var spec = new CC.Spectator();
+  var hud = new CC.Hud(function (order) { if (world) world.setSquadOrder(order); }, function (sp) {
+    if (sp === 'hold') spec.toggleHold(); else spec.setSpeed(Number(sp));
+  });
   var world = null;
+  var watching = false; // spectator: every team is AI and the keys move the camera
   var started = false, paused = false, ended = false;
   var acc = 0, last = performance.now();
   var aim = null;
@@ -28,14 +32,24 @@
   var setupScreen = new CC.SetupScreen(document.getElementById('setup'), setup, function (s) {
     setup = s;
     store('crateclash.setup', JSON.stringify(s));
+    showStartText();
     if (!started) newGame(); // the arena behind the title shows the new colours
   });
+  function showStartText() { document.getElementById('startText').textContent = setup.mode === 'watch' ? 'Watch' : 'Start'; }
+  showStartText();
 
   function newGame() {
     var mapKey = CC.resolveMap(setup);
-    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, teams: CC.makeTeams(setup, mapKey) });
+    watching = setup.mode === 'watch';
+    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, teams: CC.makeTeams(setup, mapKey) });
     renderer.build(world);
     hud.reset();
+    hud.setWatching(watching);
+    var keepSpeed = spec.speedIdx;
+    spec.reset();
+    spec.speedIdx = keepSpeed;
+    renderer.camTarget = null;
+    renderer.zoom = watching ? 1.35 : 1;
     var docEl = document.documentElement;
     if (docEl && docEl.style && docEl.style.setProperty) {
       docEl.style.setProperty('--team', world.teams[0].css);
@@ -125,13 +139,18 @@
   }
 
   var input = new CC.Input(canvas, {
-    carry: function () { if (started && !paused && !ended) world.playerToggleCarry(); },
-    build: function () { if (started && !paused && !ended) world.playerBuild(); },
-    cycle: function () { if (started && !paused && !ended) world.cyclePlayerUnit(); },
-    follow: function () { world.setSquadOrder('follow'); },
-    defend: function () { world.setSquadOrder('defend'); },
-    attack: function () { world.setSquadOrder('attack'); },
-    gather: function () { world.setSquadOrder('gather'); },
+    carry: function () { if (started && !paused && !ended && !watching) world.playerToggleCarry(); },
+    build: function () { if (started && !paused && !ended && !watching) world.playerBuild(); },
+    cycle: function () {
+      if (watching) { spec.nextTeam(world); return; }
+      if (started && !paused && !ended) world.cyclePlayerUnit();
+    },
+    follow: function () { if (watching) spec.setSpeed(0); else world.setSquadOrder('follow'); },
+    defend: function () { if (watching) spec.setSpeed(1); else world.setSquadOrder('defend'); },
+    attack: function () { if (watching) spec.setSpeed(2); else world.setSquadOrder('attack'); },
+    gather: function () { if (watching) spec.setSpeed(3); else world.setSquadOrder('gather'); },
+    action: function () { if (watching) spec.followAction(); },
+    hold: function () { if (watching && started && !ended) spec.toggleHold(); },
     hints: function () { showHints(hints.classList.contains('hidden')); },
     pause: function () { if (answer(false)) return; if (!started) return; setPaused(!paused); },
     restart: function () { if (!confirmYes) askRestart(); },
@@ -139,7 +158,7 @@
     start: function () { if (answer(true)) return; if (!started || ended) start(); },
     yes: function () { answer(true); },
     no: function () { answer(false); },
-    zoom: function (dir) { renderer.zoom = CC.clamp(renderer.zoom + dir * 0.08, 0.6, 1.5); }
+    zoom: function (dir) { renderer.zoom = CC.clamp(renderer.zoom + dir * 0.08, 0.6, watching ? 2.4 : 1.5); }
   });
   window.addEventListener('keydown', function (e) {
     sound.unlock();
@@ -168,6 +187,8 @@
 
   function showEnd(result) {
     ended = true;
+    document.getElementById('againText').textContent = watching ? 'Watch again' : 'Play again';
+    if (watching) { showWatchEnd(); return; }
     var t = world.teams[0];
     var mins = Math.floor(world.time / 60), secs = Math.floor(world.time % 60);
     document.getElementById('endTitle').textContent = result === 'win' ? 'Victory!' : 'Defeat';
@@ -179,18 +200,34 @@
     endOv.classList.remove('hidden');
   }
 
+  function clock(s) { var m = Math.floor(s / 60), x = Math.floor(s % 60); return m + ':' + (x < 10 ? '0' : '') + x; }
+
+  /** End of a watched match: who was left standing, and how every team did. */
+  function showWatchEnd() {
+    var w = world.winner != null ? world.teams[world.winner] : null;
+    document.getElementById('endTitle').textContent = w ? w.name + ' wins!' : 'Draw';
+    document.getElementById('endText').textContent = w
+      ? 'Last base standing after ' + clock(world.time) + ', playing ' + w.brain.style.name + '.'
+      : 'The last bases fell together after ' + clock(world.time) + '.';
+    document.getElementById('endStats').textContent = world.teams.map(function (t) {
+      return t.name + ' (' + t.brain.style.name + '): ' + t.stats.kills + ' KOs, built ' + t.stats.built;
+    }).join(' · ');
+    endOv.classList.remove('hidden');
+  }
+
   function frame(now) {
     var dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (input.mouse.inside) aim = renderer.screenToGround(input.mouse.nx, input.mouse.ny);
+    if (watching) renderer.camTarget = spec.update(world, dt, started && !paused ? input.move() : null);
     if (started && !paused && !ended) {
       var mv = input.move();
-      world.setInput({
+      if (!watching) world.setInput({
         moveX: mv.x, moveZ: mv.z,
         aimX: aim ? aim.x : 0, aimZ: aim ? aim.z : 0,
         fire: input.firing() && !!aim
       });
-      acc += dt;
+      acc += dt * (watching ? spec.speed() : 1);
       while (acc >= STEP) {
         world.update(STEP);
         acc -= STEP;
@@ -201,8 +238,9 @@
         if (world.result && !ended) { showEnd(world.result); break; }
       }
     }
-    renderer.sync(world, dt, started ? aim : null);
+    renderer.sync(world, dt, started && !watching ? aim : null);
     hud.update(world, dt);
+    if (watching) hud.drawWatch(world, spec);
     requestAnimationFrame(frame);
   }
 

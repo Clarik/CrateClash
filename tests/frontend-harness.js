@@ -46,7 +46,8 @@ scripts.forEach(function (s) {
 if (scripts.length < 10) throw new Error('scripts missing');
 function key(k, down) { (listeners[down ? 'keydown' : 'keyup'] || []).forEach(function (f) { f({ key: k, code: k, preventDefault: noop, target: document.body, repeat: false }); }); }
 var t = 0;
-function frames(n, each) { for (var i = 0; i < n; i++) { t += 16.7; var q = rafQ; rafQ = []; q.forEach(function (f) { f(t); }); if (each) each(i); } }
+function hidden(id) { return document.getElementById(id).classList.contains('hidden'); }
+function frames(n, each, ms) { for (var i = 0; i < n; i++) { t += ms || 16.7; var q = rafQ; rafQ = []; q.forEach(function (f) { f(t); }); if (each) each(i); } }
 frames(5);
 if (process.argv[4] === 'setup') {
   // use the title screen's team setup: rename, recolour, one rival, hard AI, and check typing does not steer the game
@@ -62,11 +63,46 @@ if (process.argv[4] === 'setup') {
   opts.children[1].fire('click');                   // 1 AI team
   opts.children[7].fire('click');                   // Hard
   mapRow.children[4].fire('click');                 // River Crossing
+  rows[1].children[3].fire('click');                // AI 1: from a random plan to the first named one
+  var firstPlan = sandbox.CC.STRATEGY_KEYS[0];
   var saved = JSON.parse(store['crateclash.setup']);
   if (saved.aiTeams !== 1 || saved.difficulty !== 'hard' || saved.teams[0].name !== 'Crate Crew' ||
-      saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river') throw new Error('setup not saved: ' + store['crateclash.setup']);
+      saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river' || saved.teams[1].strategy !== firstPlan) throw new Error('setup not saved: ' + store['crateclash.setup']);
   if (!rows[2].classList.contains('off') || !rows[3].classList.contains('off')) throw new Error('unused team rows should be greyed out');
   console.log('setup ' + store['crateclash.setup']);
+}
+if (preset && preset[1] === 'watch') {
+  // watch the AI: camera modes, speeds, hold, then let the match run to its end at 8x
+  var bar = document.getElementById('watchBar'), hudEl = document.getElementById('hud');
+  var want = function (ok, what) { if (!ok) throw new Error(what + ' | bar: ' + bar.innerHTML); };
+  want(document.getElementById('startText').textContent === 'Watch', 'start button should say Watch');
+  document.getElementById('startBtn').fire('click');
+  frames(30);
+  want(hudEl.classList.contains('watch'), 'HUD should be in watch mode');
+  want(/Following the action/.test(bar.innerHTML), 'camera should start on the action');
+  key('Tab', true); key('Tab', false); frames(5);
+  want(/Following /.test(bar.innerHTML) && !/the action/.test(bar.innerHTML), 'Tab should follow a team');
+  key('d', true); frames(20); key('d', false); frames(2);
+  want(/Free camera/.test(bar.innerHTML), 'WASD should free the camera');
+  key('f', true); key('f', false); frames(2);
+  want(/Following the action/.test(bar.innerHTML), 'F should follow the action');
+  key(' ', true); key(' ', false); frames(2);
+  want(/Carry on/.test(bar.innerHTML), 'Space should hold the match');
+  key(' ', true); key(' ', false);
+  key('4', true); key('4', false); frames(2);
+  want(/class="on"><span class="key">4/.test(bar.innerHTML), '4 should pick 8x');
+  var n = 0;
+  while (hidden('endOv') && n < 4000) { frames(50, null, 100); n += 50; }
+  want(!hidden('endOv'), 'the match should end');
+  var endTitle = document.getElementById('endTitle').textContent;
+  want(/ wins!$|^Draw$/.test(endTitle), 'end screen should name the winner: ' + endTitle);
+  want(document.getElementById('againText').textContent === 'Watch again', 'again button should say Watch again');
+  console.log('watch ended: ' + endTitle + ' | ' + document.getElementById('endText').textContent + ' | ' + document.getElementById('endStats').textContent);
+  key('r', true); key('r', false); frames(30);
+  want(hidden('endOv') && /Following the action/.test(bar.innerHTML), 'R should start a new watched match');
+  frames(60 * Number(process.argv[3] || 30));
+  console.log('OK');
+  process.exit(0);
 }
 document.getElementById('startBtn').fire('click');
 var canvas = document.getElementById('game');
@@ -87,7 +123,6 @@ frames(600, function (i) {
 });
 orderBtns[2].fire('click');
 // resets: each asks first, No leaves the match alone, Yes does it
-function hidden(id) { return document.getElementById(id).classList.contains('hidden'); }
 function expect(ok, what) { if (!ok) throw new Error(what); }
 key('r', true); key('r', false);
 expect(!hidden('confirmOv'), 'R should ask before restarting');

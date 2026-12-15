@@ -39,7 +39,8 @@
     for (var i = 0; i < 4; i++) this.rows.push(this.makeRow(i, i === 0 ? 'You' : 'AI ' + i));
 
     var opts = node('div', 'setupOpts');
-    opts.appendChild(node('span', 'dim', 'Rivals:'));
+    this.countLabel = node('span', 'dim', 'Rivals:');
+    opts.appendChild(this.countLabel);
     this.countBtns = [1, 2, 3].map(function (n) {
       var b = node('button', 'ghost', String(n));
       b.title = n + ' AI ' + (n === 1 ? 'team' : 'teams');
@@ -98,8 +99,18 @@
       return { key: c.key, el: b };
     });
     row.appendChild(sw);
+    // an AI team's plan: random each match, or one picked here; Tab-like cycling on each click
+    var strat = node('button', 'ghost small strat', '');
+    strat.addEventListener('click', function (e) {
+      if (e && e.currentTarget) e.currentTarget.blur();
+      var keys = ['random'].concat(CC.STRATEGY_KEYS);
+      var at = keys.indexOf(self.setup.teams[i].strategy);
+      self.setup.teams[i].strategy = keys[(at + 1) % keys.length];
+      self.changed();
+    });
+    row.appendChild(strat);
     this.box.appendChild(row);
-    return { el: row, name: name, swatches: swatches };
+    return { el: row, name: name, swatches: swatches, strat: strat };
   };
 
   /** Back to the default teams, colours, two AI teams and Normal. */
@@ -133,13 +144,24 @@
       r.name.placeholder = c.name;
       r.name.style.borderColor = '#' + ('000000' + c.hex.toString(16)).slice(-6);
       r.el.classList.toggle('off', i > s.aiTeams);
+      var mine = i === 0 && s.mode === 'play';
+      r.strat.style.visibility = mine ? 'hidden' : 'visible';
+      var st = t.strategy === 'random' ? null : CC.AI_STYLES[t.strategy];
+      r.strat.textContent = st ? st.name : 'Random plan';
+      r.strat.title = st ? st.name + ': ' + st.about : 'A different plan each match';
       r.swatches.forEach(function (w) {
         w.el.classList.toggle('on', w.key === t.color);
         var taken = s.teams.some(function (o, j) { return j !== i && j <= s.aiTeams && o.color === w.key; });
         w.el.classList.toggle('taken', taken);
       });
     });
-    this.countBtns.forEach(function (b, k) { b.classList.toggle('on', k + 1 === s.aiTeams); });
+    var watch = s.mode === 'watch';
+    this.countLabel.textContent = watch ? 'Teams:' : 'Rivals:';
+    this.countBtns.forEach(function (b, k) {
+      b.classList.toggle('on', k + 1 === s.aiTeams);
+      b.textContent = String(watch ? k + 2 : k + 1);
+      b.title = watch ? (k + 2) + ' AI teams' : (k + 1) + ' AI ' + (k === 0 ? 'team' : 'teams');
+    });
     this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
     this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
     this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });

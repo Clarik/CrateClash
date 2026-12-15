@@ -21,3 +21,9 @@ for (const key of ['canyon', 'snow', 'river']) {
     assert.match(out, /OK\s*$/);
   });
 }
+
+test('watch the AI: camera keys, speeds, hold, a whole match to its winner, then watch again', function () {
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '20', 'watch:snow'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(out, /watch ended: (.+ wins!|Draw)/);
+  assert.match(out, /OK\s*$/);
+});

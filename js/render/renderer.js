@@ -295,7 +295,8 @@
 
   Renderer.prototype.updateCamera = function (world, dt, player) {
     var target;
-    if (player) target = { x: player.x, z: player.z, y: CC.heightAt(player.x, player.z) };
+    if (this.camTarget) target = { x: this.camTarget.x, z: this.camTarget.z, y: CC.heightAt(this.camTarget.x, this.camTarget.z) * 0.5 };
+    else if (player) target = { x: player.x, z: player.z, y: CC.heightAt(player.x, player.z) };
     else { var hq = world.teams[0].hq; target = { x: hq.x, z: hq.z - 6 }; }
     var dist = 26 * this.zoom;
     var ty = target.y || 0;
