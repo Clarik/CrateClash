@@ -16,6 +16,8 @@
     this.result = null;              // 'win' | 'lose' | null
     this.autoPlayer = !!opts.autoPlayer; // AI also drives the player's unit (tests, demo)
     this.noAI = !!opts.noAI;         // freeze all AI (tests)
+    this.difficultyKey = CC.DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal';
+    this.difficulty = CC.DIFFICULTY[this.difficultyKey];
     this.crateTimer = CC.CRATE_INTERVAL;
     this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false };
 
@@ -47,7 +49,7 @@
         var side = (h % 2 ? 1 : -1) * (2 + h);
         var x = t.pad.x + t.dir.x * 6 - t.dir.z * side;
         var z = t.pad.z + t.dir.z * 6 + t.dir.x * side;
-        var hc = { id: self.nextId++, x: x, y: 0, z: z, state: 'ground', vy: 0, carrier: null, padTeam: null };
+        var hc = { id: self.nextId++, kind: 'normal', x: x, y: 0, z: z, state: 'ground', vy: 0, carrier: null, padTeam: null };
         self.placeOnGround(hc, x, z);
         self.crates.push(hc);
       }
@@ -135,7 +137,8 @@
       carrying: null, alive: true, static: !!t.static, canCarry: !!t.canCarry,
       role: null, moveTo: null, path: null, pathIdx: 0, pathGoal: null, repathT: 0,
       target: null, scanT: this.rng.next() * 0.2, aiT: this.rng.next() * 0.25,
-      crateTarget: null, walk: 0, flash: 0, aimHold: 0, siege: null
+      crateTarget: null, walk: 0, flash: 0, aimHold: 0, siege: null,
+      armor: t.armor || 'light', hurtT: -99, retreating: false
     };
     this.units.push(u);
     return u;
@@ -280,7 +283,7 @@
    * Drop a new crate from the sky at a free spot near the center.
    * Drops take turns between the teams' sides so every team gets a fair share nearby.
    */
-  World.prototype.spawnCrate = function (side) {
+  World.prototype.spawnCrate = function (side, kind) {
     if (side == null) { side = this.crateSide = ((this.crateSide || 0) + 1) % this.teams.length; }
     for (var tries = 0; tries < 60; tries++) {
       var r = Math.sqrt(this.rng.next()) * CC.CRATE_ZONE;
@@ -298,9 +301,13 @@
         if (c.state !== 'pad' && CC.dist(x, z, c.x, c.z) < 1.4) ok = false;
       }
       if (!ok) continue;
-      var crate = { id: this.nextId++, x: x, y: CC.CRATE_DROP_HEIGHT, z: z, state: 'falling', vy: -CC.CRATE_FALL_SPEED, carrier: null, padTeam: null };
+      if (!kind) {
+        var roll = this.rng.next();
+        kind = roll < CC.REPAIR_CHANCE ? 'repair' : (roll < CC.REPAIR_CHANCE + CC.ARMORY_CHANCE ? 'armory' : 'normal');
+      }
+      var crate = { id: this.nextId++, kind: kind, x: x, y: CC.CRATE_DROP_HEIGHT, z: z, state: 'falling', vy: -CC.CRATE_FALL_SPEED, carrier: null, padTeam: null };
       this.crates.push(crate);
-      this.emit('crateDrop', { x: x, z: z });
+      this.emit('crateDrop', { x: x, z: z, kind: kind });
       return crate;
     }
     return null;
@@ -363,10 +370,37 @@
       }
     }
     if (!c) return false;
+    if (c.kind === 'armory') { this.openArmory(u, c); return true; }
     c.state = 'carried'; c.carrier = u; c.padTeam = null;
     u.carrying = c;
-    this.emit('pickup', { unit: u.id, team: u.team });
+    this.emit('pickup', { unit: u.id, team: u.team, kind: c.kind });
     return true;
+  };
+
+  /** An armory crate opens as soon as it is picked up and hands the unit a special gun. */
+  World.prototype.openArmory = function (u, c) {
+    var idx = this.crates.indexOf(c);
+    if (idx >= 0) this.crates.splice(idx, 1);
+    var gun = this.rng.pick(CC.ARMORY_GUNS);
+    u.weapon = gun;
+    u.ammo = CC.WEAPONS[gun].ammo;
+    u.cooldown = 0;
+    this.emit('armory', { unit: u.id, team: u.team, weapon: gun, x: u.x, z: u.z });
+  };
+
+  /** A repair kit dropped on your own pad fixes your base and patches up everyone near it. */
+  World.prototype.useRepair = function (team, c) {
+    var idx = this.crates.indexOf(c);
+    if (idx >= 0) this.crates.splice(idx, 1);
+    var hq = team.hq;
+    if (hq.hp > 0) hq.hp = Math.min(hq.maxHp, hq.hp + CC.REPAIR_HQ);
+    var healed = 0;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (!u.alive || u.team !== team.id || CC.dist(u.x, u.z, hq.x, hq.z) > CC.REPAIR_RADIUS) continue;
+      if (u.hp < u.maxHp) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * CC.REPAIR_HEAL); healed++; }
+    }
+    this.emit('repaired', { team: team.id, x: team.pad.x, z: team.pad.z, healed: healed });
   };
 
   /** Drop the carried crate: onto a pad if standing on one with room, else on the ground. */
@@ -376,6 +410,11 @@
     u.carrying = null;
     c.carrier = null;
     var pad = this.padAt(u.x, u.z);
+    if (c.kind === 'repair') {
+      if (pad && pad.team === u.team) { this.useRepair(this.teams[u.team], c); return true; }
+      this.placeOnGround(c, u.x + Math.sin(u.facing) * 0.9, u.z + Math.cos(u.facing) * 0.9);
+      return true;
+    }
     if (pad && pad.crates.length < CC.MAX_STACK) {
       c.state = 'pad'; c.padTeam = pad.team;
       pad.crates.push(c);
@@ -419,6 +458,7 @@
     var made = null;
     if (recipe.kind === 'weapon') {
       if (!u.canCarry) return { ok: false, reason: 'This unit cannot use that weapon' };
+      if (u.weapon !== u.baseWeapon && u.weapon !== recipe.weapon) return { ok: false, reason: 'Use up your ' + CC.WEAPONS[u.weapon].name + ' first' };
       u.weapon = recipe.weapon;
       u.ammo = CC.WEAPONS[recipe.weapon].ammo;
       u.cooldown = 0;
@@ -510,22 +550,28 @@
     var d = Math.sqrt(dx * dx + dz * dz);
     if (d < 0.05) return null;
     u.facing = Math.atan2(dx, dz);
-    var ang = u.facing + (this.rng.next() - 0.5) * 2 * w.spread;
-    var sin = Math.sin(ang), cos = Math.cos(ang);
-    var sx = u.x + sin * (u.radius + 0.3), sz = u.z + cos * (u.radius + 0.3);
-    var sy = u.type === 'tank' ? 1.3 : (u.type === 'turret' ? 1.3 : 1.1);
-    var p = {
-      id: this.nextId++, team: u.team, owner: u.id, weapon: u.weapon,
-      x: sx, y: sy, z: sz, vx: sin * w.speed, vy: 0, vz: cos * w.speed,
-      dmg: w.dmg, splash: w.splash, arc: !!w.arc, ttl: w.range / w.speed * 1.15
-    };
-    if (w.arc) {
-      var dd = CC.clamp(d, 2, w.range);
-      var time = dd / w.speed;
-      p.vy = (0.5 * CC.GRAVITY * time * time - sy) / time;
-      p.ttl = time + 1;
+    var spread = w.spread * this.aimSpread(u);
+    var pellets = w.pellets || 1;
+    var p = null;
+    for (var k = 0; k < pellets; k++) {
+      var ang = u.facing + (this.rng.next() - 0.5) * 2 * spread;
+      var sin = Math.sin(ang), cos = Math.cos(ang);
+      var sx = u.x + sin * (u.radius + 0.3), sz = u.z + cos * (u.radius + 0.3);
+      var sy = u.type === 'tank' ? 1.3 : (u.type === 'turret' ? 1.3 : 1.1);
+      p = {
+        id: this.nextId++, team: u.team, owner: u.id, weapon: u.weapon,
+        x: sx, y: sy, z: sz, vx: sin * w.speed, vy: 0, vz: cos * w.speed,
+        dmg: w.dmg, splash: w.splash, arc: !!w.arc, ttl: w.range / w.speed * 1.15
+      };
+      if (w.arc) {
+        var dd = CC.clamp(d, 2, w.range);
+        var time = dd / w.speed;
+        p.vy = (0.5 * CC.GRAVITY * time * time - sy) / time;
+        p.ttl = time + 1;
+        p.tx = u.x + Math.sin(ang) * dd; p.tz = u.z + Math.cos(ang) * dd;
+      }
+      this.projectiles.push(p);
     }
-    this.projectiles.push(p);
     u.cooldown = w.cd;
     u.aimHold = w.cd - 0.5;
     if (w.ammo) {
@@ -534,6 +580,11 @@
     }
     this.emit('shot', { weapon: p.weapon, team: u.team, x: sx, z: sz, y: sy });
     return p;
+  };
+
+  /** Spread multiplier for a unit's aim: AI teams aim better or worse with the difficulty. */
+  World.prototype.aimSpread = function (u) {
+    return this.teams[u.team].isPlayer ? 1 : this.difficulty.aim;
   };
 
   /** Every HQ has a small gun on its roof that shoots the nearest enemy in range. */
@@ -597,17 +648,21 @@
     }
   };
 
-  World.prototype.damageUnit = function (u, amount, byTeam) {
+  World.prototype.damageUnit = function (u, amount, byTeam, weapon) {
     if (!u.alive) return;
+    if (weapon) amount *= CC.damageMult(weapon, u.armor);
     u.hp -= amount;
+    u.hurtT = this.time;
     u.flash = 0.15;
     if (u.hp <= 0) this.killUnit(u, byTeam);
   };
 
-  World.prototype.damageHq = function (team, amount, byTeam) {
+  World.prototype.damageHq = function (team, amount, byTeam, weapon) {
     var hq = team.hq;
     if (hq.hp <= 0 || !team.alive) return;
+    if (weapon) amount *= CC.damageMult(weapon, 'structure');
     hq.hp -= amount;
+    hq.hurtT = this.time;
     this.emit('hqHit', { team: team.id, by: byTeam });
     if (hq.hp <= 0) {
       hq.hp = 0;
@@ -636,13 +691,13 @@
       var u = this.units[i];
       if (!u.alive || u.team === p.team) continue;
       var d = CC.dist(x, z, u.x, u.z) - u.radius;
-      if (d <= r) this.damageUnit(u, p.dmg * (1 - 0.5 * CC.clamp(d / r, 0, 1)), p.team);
+      if (d <= r) this.damageUnit(u, p.dmg * (1 - 0.5 * CC.clamp(d / r, 0, 1)), p.team, p.weapon);
     }
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
       if (team.id === p.team || !team.alive) continue;
       var hd = CC.pointBoxDist(x, z, team.hq);
-      if (hd <= r) this.damageHq(team, p.dmg * (1 - 0.5 * CC.clamp(hd / r, 0, 1)), p.team);
+      if (hd <= r) this.damageHq(team, p.dmg * (1 - 0.5 * CC.clamp(hd / r, 0, 1)), p.team, p.weapon);
     }
     this.emit('explosion', { x: x, z: z, r: r, weapon: p.weapon });
   };
@@ -671,7 +726,7 @@
           if (p.y > b.h || !CC.pointInBox(p.x, p.z, b, 0.02)) continue;
           if (b.kind === 'hq' && b.team !== p.team) {
             if (p.splash > 0) this.explode(p, p.x, p.z);
-            else { this.damageHq(this.teams[b.team], p.dmg, p.team); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
+            else { this.damageHq(this.teams[b.team], p.dmg, p.team, p.weapon); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
           } else if (p.splash > 0) {
             this.explode(p, p.x, p.z);
           } else {
@@ -687,7 +742,7 @@
           var dx = u.x - p.x, dz = u.z - p.z;
           if (dx * dx + dz * dz > hr * hr) continue;
           if (p.splash > 0) this.explode(p, p.x, p.z);
-          else { this.damageUnit(u, p.dmg, p.team); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
+          else { this.damageUnit(u, p.dmg, p.team, p.weapon); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
           dead = true;
         }
         if (!dead && p.ttl <= 0) {
@@ -810,6 +865,17 @@
     } else team.reinforceT = 0;
   };
 
+  /** Units that rest near their own standing base slowly heal. */
+  World.prototype.updateBaseHealing = function (dt) {
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (!u.alive || u.hp >= u.maxHp || this.time - u.hurtT < CC.BASE_HEAL_DELAY) continue;
+      var hq = this.teams[u.team].hq;
+      if (hq.hp <= 0 || CC.dist(u.x, u.z, hq.x, hq.z) > CC.BASE_HEAL_RADIUS) continue;
+      u.hp = Math.min(u.maxHp, u.hp + CC.BASE_HEAL * dt);
+    }
+  };
+
   // ---------------------------------------------------------------- tick
 
   World.prototype.update = function (dt) {
@@ -838,6 +904,7 @@
       if (this.teams[i].buildCd > 0) this.teams[i].buildCd -= dt;
       this.updateReinforcements(this.teams[i], dt);
     }
+    this.updateBaseHealing(dt);
 
     var last = this.unitById(this.playerUnitId);
     this.units = this.units.filter(function (x) { return x.alive; });
