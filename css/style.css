@@ -76,3 +76,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .setupOpts .gap { margin-left: 10px; }
 .card button.small { padding: 5px 12px; font-size: 13px; margin-top: 4px; }
 #confirmOv { z-index: 30; }
+.blurb { text-align: center; font-size: 13px; margin-top: 4px; min-height: 18px; }
+.card { max-width: 600px; }

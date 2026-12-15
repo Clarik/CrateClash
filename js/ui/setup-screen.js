@@ -25,13 +25,24 @@
     var self = this;
     this.box.innerHTML = '';
     this.rows = [];
-    var labels = ['You', 'AI team 1', 'AI team 2'];
-    for (var i = 0; i < 3; i++) this.rows.push(this.makeRow(i, labels[i]));
+    // mode: play a team, or watch the AI teams fight
+    var modeRow = node('div', 'setupOpts');
+    this.modeBtns = [['play', 'Play'], ['watch', 'Watch the AI']].map(function (m) {
+      var b = node('button', 'ghost', m[1]);
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.mode = m[0]; self.changed(); });
+      modeRow.appendChild(b);
+      return b;
+    });
+    this.box.appendChild(modeRow);
+
+    this.labels = [];
+    for (var i = 0; i < 4; i++) this.rows.push(this.makeRow(i, i === 0 ? 'You' : 'AI ' + i));
 
     var opts = node('div', 'setupOpts');
     opts.appendChild(node('span', 'dim', 'Rivals:'));
-    this.countBtns = [1, 2].map(function (n) {
-      var b = node('button', 'ghost', n === 1 ? '1 AI team' : '2 AI teams');
+    this.countBtns = [1, 2, 3].map(function (n) {
+      var b = node('button', 'ghost', String(n));
+      b.title = n + ' AI ' + (n === 1 ? 'team' : 'teams');
       b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.aiTeams = n; self.changed(); });
       opts.appendChild(b);
       return b;
@@ -44,13 +55,27 @@
       return b;
     });
     this.box.appendChild(opts);
+
+    var mapRow = node('div', 'setupOpts');
+    mapRow.appendChild(node('span', 'dim', 'Map:'));
+    this.mapBtns = CC.MAP_KEYS.concat(['random']).map(function (k) {
+      var b = node('button', 'ghost', k === 'random' ? 'Random' : CC.MAPS[k].name);
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.map = k; self.changed(); });
+      mapRow.appendChild(b);
+      return { key: k, el: b };
+    });
+    this.box.appendChild(mapRow);
+    this.mapBlurb = node('div', 'dim blurb', '');
+    this.box.appendChild(this.mapBlurb);
     this.show();
   };
 
   SetupScreen.prototype.makeRow = function (i, label) {
     var self = this;
     var row = node('div', 'teamRow');
-    row.appendChild(node('span', 'teamLabel', label));
+    var lab = node('span', 'teamLabel', label);
+    this.labels.push(lab);
+    row.appendChild(lab);
     var name = node('input', 'teamName');
     name.type = 'text';
     name.maxLength = CC.NAME_MAX;
@@ -115,6 +140,10 @@
       });
     });
     this.countBtns.forEach(function (b, k) { b.classList.toggle('on', k + 1 === s.aiTeams); });
+    this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
+    this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
+    this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });
+    this.mapBlurb.textContent = s.map === 'random' ? 'A different environment each match.' : CC.MAPS[s.map].blurb;
     var keys = ['easy', 'normal', 'hard'];
     this.diffBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.difficulty); });
   };

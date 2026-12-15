@@ -14,3 +14,10 @@ test('team setup: rename, recolour, one AI team, hard AI, then two minutes of pl
   assert.match(out, /setup \{/);
   assert.match(out, /OK\s*$/);
 });
+
+for (const key of ['canyon', 'snow', 'river']) {
+  test('browser code draws and plays ' + key + ' with four teams', function () {
+    var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '30', 'map:' + key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.match(out, /OK\s*$/);
+  });
+}

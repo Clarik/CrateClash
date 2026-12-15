@@ -22,6 +22,9 @@ var document = { getElementById: function (id) { return els[id] || (els[id] = el
 var win = el('window'); win.innerWidth = 1280; win.innerHeight = 720; win.devicePixelRatio = 1;
 var rafQ = [];
 var store = {};
+// 'map:<key>' or 'watch:<key>' starts with a saved setup on that map with three AI teams
+var preset = /^(map|watch):(\w+)$/.exec(process.argv[4] || '');
+if (preset) store['crateclash.setup'] = JSON.stringify({ mode: preset[1] === 'watch' ? 'watch' : 'play', map: preset[2], aiTeams: 3 });
 var sandbox = { console: console, document: document, window: win, Math: Math, Date: Date, setTimeout: setTimeout, clearTimeout: clearTimeout, performance: { now: function () { return Date.now(); } },
   localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = String(v); } },
   requestAnimationFrame: function (f) { rafQ.push(f); return rafQ.length; }, navigator: { userAgent: 'node' }, AudioContext: undefined, Float32Array: Float32Array, Uint8Array: Uint8Array, Uint8ClampedArray: Uint8ClampedArray, Uint16Array: Uint16Array, Uint32Array: Uint32Array, Int32Array: Int32Array, Int8Array: Int8Array, Int16Array: Int16Array, Float64Array: Float64Array, ArrayBuffer: ArrayBuffer, DataView: DataView, Map: Map, Set: Set, WeakMap: WeakMap, Symbol: Symbol, Promise: Promise, Error: Error, JSON: JSON };
@@ -48,7 +51,7 @@ frames(5);
 if (process.argv[4] === 'setup') {
   // use the title screen's team setup: rename, recolour, one rival, hard AI, and check typing does not steer the game
   var box = document.getElementById('setup');
-  var rows = box.children.slice(0, 3), opts = box.children[3];
+  var rows = box.children.slice(1, 5), opts = box.children[5], mapRow = box.children[6];
   var nameBox = rows[0].children[1];
   nameBox.value = 'Crate Crew';
   nameBox.fire('input');
@@ -57,11 +60,12 @@ if (process.argv[4] === 'setup') {
   rows[0].children[2].children[3].fire('click');   // green
   rows[1].children[2].children[3].fire('click');   // AI 1 asks for green too: swaps, you get red
   opts.children[1].fire('click');                   // 1 AI team
-  opts.children[6].fire('click');                   // Hard
+  opts.children[7].fire('click');                   // Hard
+  mapRow.children[4].fire('click');                 // River Crossing
   var saved = JSON.parse(store['crateclash.setup']);
   if (saved.aiTeams !== 1 || saved.difficulty !== 'hard' || saved.teams[0].name !== 'Crate Crew' ||
-      saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green') throw new Error('setup not saved: ' + store['crateclash.setup']);
-  if (!rows[2].classList.contains('off')) throw new Error('third team row should be greyed out');
+      saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river') throw new Error('setup not saved: ' + store['crateclash.setup']);
+  if (!rows[2].classList.contains('off') || !rows[3].classList.contains('off')) throw new Error('unused team rows should be greyed out');
   console.log('setup ' + store['crateclash.setup']);
 }
 document.getElementById('startBtn').fire('click');

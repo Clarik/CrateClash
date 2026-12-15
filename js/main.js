@@ -32,7 +32,8 @@
   });
 
   function newGame() {
-    world = new CC.World({ difficulty: setup.difficulty, teams: CC.makeTeams(setup) });
+    var mapKey = CC.resolveMap(setup);
+    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, teams: CC.makeTeams(setup, mapKey) });
     renderer.build(world);
     hud.reset();
     var docEl = document.documentElement;

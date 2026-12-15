@@ -32,11 +32,13 @@
   /** Build the scene for a new world. */
   Renderer.prototype.build = function (world) {
     var scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(SKY);
-    scene.fog = new THREE.Fog(SKY, 80, 170);
+    var look = (CC.MAP && CC.MAP.look) || {};
+    var sky = look.sky || SKY;
+    scene.background = new THREE.Color(sky);
+    scene.fog = new THREE.Fog(sky, (look.fog || [80])[0], (look.fog || [80, 170])[1]);
 
-    scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x5e7d45, 1.15));
-    var sun = new THREE.DirectionalLight(0xfff4e0, 1.9);
+    scene.add(new THREE.HemisphereLight((look.hemi || [0xeaf6ff])[0], (look.hemi || [0, 0x5e7d45])[1], 1.15));
+    var sun = new THREE.DirectionalLight(look.sun || 0xfff4e0, 1.9);
     sun.position.set(22, 45, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -48,6 +50,7 @@
     this.buildGround(scene, world);
     var self = this;
     world.obstacles.forEach(function (o, i) { scene.add(CC.makeRockModel(o, i)); });
+    (CC.MAP.decor || []).forEach(function (d) { if (d.kind === 'bridge') scene.add(CC.makeBridgeModel(d)); });
     this.hqs = world.teams.map(function (t) {
       var m = CC.makeHqModel(t);
       scene.add(m.group);
@@ -104,11 +107,13 @@
     var c = document.createElement('canvas');
     c.width = c.height = 256;
     var x = c.getContext('2d');
-    x.fillStyle = '#86b960'; x.fillRect(0, 0, 256, 256);
-    x.fillStyle = '#7fb25a'; x.fillRect(0, 0, 128, 128); x.fillRect(128, 128, 128, 128);
+    var look = CC.MAP.look || {};
+    var gc = look.ground || ['#86b960', '#7fb25a', 'rgba(60,110,40,0.25)', 'rgba(200,230,150,0.25)'];
+    x.fillStyle = gc[0]; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = gc[1]; x.fillRect(0, 0, 128, 128); x.fillRect(128, 128, 128, 128);
     var rng = CC.makeRng(99);
     for (var i = 0; i < 260; i++) {
-      x.fillStyle = rng.next() < 0.5 ? 'rgba(60,110,40,0.25)' : 'rgba(200,230,150,0.25)';
+      x.fillStyle = rng.next() < 0.5 ? gc[2] : gc[3];
       x.fillRect(rng.int(0, 255), rng.int(0, 255), rng.int(2, 6), rng.int(2, 6));
     }
     var tex = new THREE.CanvasTexture(c);
@@ -120,7 +125,10 @@
     var geo = new THREE.PlaneGeometry(size, size, size * 2, size * 2);
     var pos = geo.attributes.position;
     var cols = new Float32Array(pos.count * 3);
-    var low = new THREE.Color(0xffffff), high = new THREE.Color(0xd9c48f), sand = new THREE.Color(0xf3e7c4), col = new THREE.Color();
+    var low = new THREE.Color(0xffffff), high = new THREE.Color(look.high || 0xd9c48f), sand = new THREE.Color(look.zone || 0xf3e7c4), col = new THREE.Color();
+    // tints for slow and fast ground: deep snow, ice, shallow water
+    var zoneTint = { snow: new THREE.Color(0xc9d8ea), ice: new THREE.Color(0x9fd0ef), ford: new THREE.Color(0x6fb2d8) };
+    var bank = new THREE.Color(0xb59d6e), waters = world.obstacles.filter(function (o) { return o.kind === 'water'; });
     for (var v = 0; v < pos.count; v++) {
       var gx = pos.getX(v), gz = -pos.getY(v);
       var gh = CC.heightAt(gx, gz);
@@ -128,6 +136,12 @@
       col.copy(low);
       if (Math.sqrt(gx * gx + gz * gz) < CC.CRATE_ZONE + 1) col.lerp(sand, 0.3);
       col.lerp(high, CC.clamp(gh / 2.4, 0, 1) * 0.75);
+      for (var q = 0; q < (CC.MAP.zones || []).length; q++) {
+        var zn = CC.MAP.zones[q];
+        var inZone = zn.r != null ? CC.dist(gx, gz, zn.x, zn.z) < zn.r : Math.abs(gx - zn.x) < zn.w / 2 && Math.abs(gz - zn.z) < zn.d / 2;
+        if (inZone && zoneTint[zn.kind]) col.lerp(zoneTint[zn.kind], zn.kind === 'snow' ? 0.9 : 0.75);
+      }
+      for (var wq = 0; wq < waters.length; wq++) if (CC.pointBoxDist(gx, gz, waters[wq]) < 1.2) col.lerp(bank, 0.5);
       cols[v * 3] = col.r; cols[v * 3 + 1] = col.g; cols[v * 3 + 2] = col.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -137,13 +151,13 @@
     ground.receiveShadow = true;
     scene.add(ground);
     this.ground = ground;
-    var outside = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x5f8a44, roughness: 1 }));
+    var outside = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: look.outside || 0x5f8a44, roughness: 1 }));
     outside.rotation.x = -Math.PI / 2;
     outside.position.y = -0.02;
     scene.add(outside);
     // fence around the arena
     var h = CC.WORLD.half;
-    var fence = CC.modelMat(0x8b7a62);
+    var fence = CC.modelMat(look.fence || 0x8b7a62);
     [[0, -h - 0.3, size + 1.2, 0.6], [0, h + 0.3, size + 1.2, 0.6], [-h - 0.3, 0, 0.6, size], [h + 0.3, 0, 0.6, size]].forEach(function (f) {
       var m = new THREE.Mesh(new THREE.BoxGeometry(f[2], 0.7, f[3]), fence);
       m.position.set(f[0], 0.35, f[1]);

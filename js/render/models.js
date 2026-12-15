@@ -340,10 +340,71 @@
   };
 
   /** A mountain: a few rocky peaks over its footprint, with snow on the tallest. */
+  function look() { return (CC.MAP && CC.MAP.look) || {}; }
+
+  /** A canyon wall: stacked layers of red rock, flat on top like a mesa. */
+  function makeMesa(o, seed) {
+    var g = new THREE.Group();
+    var rng = CC.makeRng(seed + 70);
+    var rock = look().mountain || [0xb5683a, 0xa05a30, 0xc27a48];
+    var y = 0, layers = 3;
+    for (var i = 0; i < layers; i++) {
+      var lh = o.h / layers;
+      var shrink = 1 - i * 0.12;
+      var b = box(o.w * shrink + rng.range(-0.1, 0.2), lh, o.d * shrink + rng.range(-0.1, 0.2), mat(rock[i % 3]), rng.range(-0.15, 0.15), y + lh / 2, rng.range(-0.15, 0.15));
+      b.rotation.y = rng.range(-0.15, 0.15);
+      g.add(b);
+      y += lh;
+    }
+    g.position.set(o.x, CC.heightAt(o.x, o.z), o.z);
+    return g;
+  }
+
+  /** A pine tree: a trunk and three stacked cones. */
+  function makeTree(o, seed) {
+    var g = new THREE.Group();
+    var rng = CC.makeRng(seed + 90);
+    var c = look().tree || [0x5b4636, 0x2f6b46];
+    var snowy = CC.MAP && CC.MAP.key === 'snow';
+    g.add(shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.1, 6), mat(c[0]))).translateY(0.55));
+    for (var i = 0; i < 3; i++) {
+      var r = 1.05 - i * 0.25, h = 1.4 - i * 0.2;
+      var cone = shadowed(new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mat(i === 2 && snowy ? 0xf4f7fb : c[1])));
+      cone.position.y = 1.2 + i * 0.75;
+      cone.rotation.y = rng.range(0, 3);
+      g.add(cone);
+    }
+    var sc = rng.range(0.9, 1.15);
+    g.scale.set(sc, o.h / 3.4 * sc, sc);
+    g.position.set(o.x, CC.heightAt(o.x, o.z), o.z);
+    return g;
+  }
+
+  /** Deep water: a flat blue sheet a little below the bank. */
+  function makeWater(o) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(o.w, 0.3, o.d),
+      new THREE.MeshStandardMaterial({ color: look().water || 0x3f8fc4, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.9 }));
+    m.position.set(o.x, -0.08, o.z);
+    m.receiveShadow = true;
+    return m;
+  }
+
+  /** A wooden bridge over the river. */
+  CC.makeBridgeModel = function (b) {
+    var g = new THREE.Group();
+    var plank = mat(0x9b7650), rail = mat(0x6e5236);
+    for (var z = -b.d / 2 + 0.3; z < b.d / 2; z += 0.6) g.add(box(b.w, 0.14, 0.52, plank, 0, 0.12, z));
+    g.add(box(0.16, 0.5, b.d, rail, -b.w / 2, 0.4, 0));
+    g.add(box(0.16, 0.5, b.d, rail, b.w / 2, 0.4, 0));
+    g.position.set(b.x, 0, b.z);
+    return g;
+  };
+
   function makeMountain(o, seed) {
+    if (look().snowcap === false) return makeMesa(o, seed);
     var g = new THREE.Group();
     var rng = CC.makeRng(seed + 40);
-    var rock = [0x8d8273, 0x9a8f7f, 0x7c7266];
+    var rock = look().mountain || [0x8d8273, 0x9a8f7f, 0x7c7266];
     var main = shadowed(new THREE.Mesh(new THREE.ConeGeometry(1, 1, 6), mat(rock[0], { flatShading: true })));
     main.scale.set(o.w * 0.62, o.h * 1.25, o.d * 0.62);
     main.position.y = o.h * 0.625;
@@ -368,9 +429,11 @@
 
   CC.makeRockModel = function (o, seed) {
     if (o.kind === 'mountain') return makeMountain(o, seed);
+    if (o.kind === 'tree') return makeTree(o, seed);
+    if (o.kind === 'water') return makeWater(o);
     var g = new THREE.Group();
     var rng = CC.makeRng(seed);
-    var colors = [0xb7a186, 0xa58f74, 0xc2ad90];
+    var colors = look().rock || [0xb7a186, 0xa58f74, 0xc2ad90];
     g.add(box(o.w, o.h * 0.75, o.d, mat(colors[seed % 3]), 0, o.h * 0.375, 0));
     g.add(box(o.w * 0.85, o.h * 0.3, o.d * 0.85, mat(colors[(seed + 1) % 3]), rng.range(-0.1, 0.1), o.h * 0.85, rng.range(-0.1, 0.1)));
     // a few loose stones around the base
