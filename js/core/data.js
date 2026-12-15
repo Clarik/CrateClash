@@ -44,28 +44,37 @@
     { id: 2, name: 'Gold', color: 0xf5a524, css: '#f5a524', isPlayer: false, base: { x: 24, z: -18 }, attackAt: 6 }
   ];
 
-  /** Rock walls. Boxes are centered at x,z with width w (x) and depth d (z). */
+  /**
+   * Arena layout. obstacles are boxes centered at x,z with width w (x) and depth d (z) and height h:
+   * rocks are low cover, mountains are tall walls that funnel the fighting between the bases.
+   * hills are walkable high ground: flat on top within r, sloping down to the ground at r2, h tall.
+   */
   CC.MAP = {
     obstacles: [
-      { x: 0, z: 0, w: 4, d: 4, h: 3.2 },
       { x: -12, z: 6, w: 2, d: 7, h: 2.6 },
       { x: 12, z: 6, w: 2, d: 7, h: 2.6 },
       { x: -6, z: -11, w: 7, d: 2, h: 2.6 },
       { x: 6, z: -11, w: 7, d: 2, h: 2.6 },
-      { x: -20, z: 14, w: 5, d: 2, h: 2.4 },
-      { x: 20, z: 14, w: 5, d: 2, h: 2.4 },
-      { x: 0, z: -27, w: 8, d: 2, h: 2.4 },
-      { x: -30, z: 2, w: 2, d: 6, h: 2.4 },
-      { x: 30, z: 2, w: 2, d: 6, h: 2.4 },
       { x: -8, z: 20, w: 3, d: 3, h: 2.2 },
-      { x: 8, z: 20, w: 3, d: 3, h: 2.2 }
+      { x: 8, z: 20, w: 3, d: 3, h: 2.2 },
+      { x: -3.5, z: 9.5, w: 2.4, d: 1.2, h: 1.6 },
+      { x: 3.5, z: 9.5, w: 2.4, d: 1.2, h: 1.6 },
+      { x: -31, z: 6, w: 5, d: 11, h: 7, kind: 'mountain' },
+      { x: 31, z: 6, w: 5, d: 11, h: 7, kind: 'mountain' },
+      { x: 0, z: -30, w: 13, d: 5, h: 7, kind: 'mountain' },
+      { x: -24, z: 26, w: 7, d: 6, h: 6, kind: 'mountain' },
+      { x: 24, z: 26, w: 7, d: 6, h: 6, kind: 'mountain' }
+    ],
+    hills: [
+      { x: 0, z: 1, r: 3.2, r2: 8, h: 2.4 },
+      { x: -19, z: 12, r: 2.5, r2: 7, h: 2.2 },
+      { x: 19, z: 12, r: 2.5, r2: 7, h: 2.2 },
+      { x: 0, z: -19, r: 2.5, r2: 7, h: 2.2 }
     ]
   };
 
-  /**
-   * Weapons. range in world units, cd = seconds between shots, speed of the shot,
-   * splash = blast radius (0 = single target), arc = lobbed over walls.
-   */
+  CC.HIGH_GROUND = { per: 0.1, max: 2.4 }; // +10% range, tighter aim and more damage per unit of height over the target
+
   /*
    * vs = damage multiplier against each armor class (see UNIT_TYPES.armor; bases are 'structure').
    * Guns shred light infantry, rockets and cannons crack heavy armor, grenades and rockets break buildings.

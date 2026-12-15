@@ -22,7 +22,7 @@
     this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false };
 
     this.obstacles = CC.MAP.obstacles.map(function (o) {
-      return { x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, kind: 'rock' };
+      return { x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, kind: o.kind || 'rock' };
     });
 
     var self = this;
@@ -194,7 +194,12 @@
     }
     var len = Math.sqrt(dx * dx + dz * dz);
     var tx = 0, tz = 0;
-    if (len > 0.001) { tx = dx / len * spd; tz = dz / len * spd; }
+    if (len > 0.001) {
+      // climbing a slope is slower
+      var rise = CC.heightAt(u.x + dx / len * 0.5, u.z + dz / len * 0.5) - CC.heightAt(u.x, u.z);
+      if (rise > 0) spd *= 1 - CC.clamp(rise * 0.9, 0, 0.4);
+      tx = dx / len * spd; tz = dz / len * spd;
+    }
     var k = Math.min(1, dt * 12);
     u.vx += (tx - u.vx) * k;
     u.vz += (tz - u.vz) * k;
@@ -323,17 +328,18 @@
       var c = this.crates[i];
       if (c.state === 'falling') {
         c.y += c.vy * dt;
-        if (c.y <= CC.CRATE_SIZE / 2) { c.y = CC.CRATE_SIZE / 2; c.state = 'ground'; this.emit('crateLand', { x: c.x, z: c.z }); }
+        var floor = CC.heightAt(c.x, c.z) + CC.CRATE_SIZE / 2;
+        if (c.y <= floor) { c.y = floor; c.state = 'ground'; this.emit('crateLand', { x: c.x, z: c.z, y: floor }); }
       } else if (c.state === 'carried') {
         var u = c.carrier;
-        c.x = u.x; c.z = u.z; c.y = u.height + 0.5;
+        c.x = u.x; c.z = u.z; c.y = CC.heightAt(u.x, u.z) + u.height + 0.5;
       }
     }
     for (var t = 0; t < this.teams.length; t++) {
       var pad = this.teams[t].pad;
       for (var k = 0; k < pad.crates.length; k++) {
         var pc = pad.crates[k];
-        pc.x = pad.x; pc.z = pad.z; pc.y = CC.CRATE_SIZE / 2 + k * CC.CRATE_SIZE;
+        pc.x = pad.x; pc.z = pad.z; pc.y = CC.heightAt(pad.x, pad.z) + CC.CRATE_SIZE / 2 + k * CC.CRATE_SIZE;
       }
     }
   };
@@ -432,7 +438,7 @@
       if (open) { var w = this.grid.worldOf(open.cx, open.cz); x = w.x; z = w.z; }
     }
     c.state = 'ground'; c.carrier = null; c.padTeam = null;
-    c.x = x; c.z = z; c.y = CC.CRATE_SIZE / 2; c.vy = 0;
+    c.x = x; c.z = z; c.y = CC.heightAt(x, z) + CC.CRATE_SIZE / 2; c.vy = 0;
   };
 
   // ---------------------------------------------------------------- building
@@ -489,15 +495,22 @@
 
   // ---------------------------------------------------------------- combat
 
-  /** True when no rock or building (other than `ignore`) blocks the line. */
+  /**
+   * True when nothing blocks a shot from chest height at (ax, az) to chest height at (bx, bz):
+   * no rock, mountain or building other than `ignore` and no hill crest in between.
+   * From high ground you can shoot over low rocks.
+   */
   World.prototype.lineOfSight = function (ax, az, bx, bz, ignore) {
+    var ay = CC.heightAt(ax, az) + 1.1, by = CC.heightAt(bx, bz) + 1.0;
     for (var i = 0; i < this.solids.length; i++) {
       var s = this.solids[i];
       if (s === ignore) continue;
       if (s.kind === 'hq' && s.hp <= 0) continue; // rubble is low
-      if (CC.segmentHitsBox(ax, az, bx, bz, s) >= 0) return false;
+      var t = CC.segmentHitsBox(ax, az, bx, bz, s);
+      if (t < 0) continue;
+      if (ay + (by - ay) * t < CC.solidTop(s)) return false;
     }
-    return true;
+    return CC.terrainClear(ax, ay, az, bx, by, bz);
   };
 
   World.prototype.targetAlive = function (t) {
@@ -511,9 +524,14 @@
     return CC.dist(u.x, u.z, t.x, t.z) - t.radius;
   };
 
+  /** Range of a unit's weapon against a target, with the high-ground bonus. */
+  World.prototype.rangeTo = function (u, tx, tz) {
+    return CC.WEAPONS[u.weapon].range * CC.highGroundFactor(u.x, u.z, tx, tz);
+  };
+
   World.prototype.canHit = function (u, t, range) {
     if (!this.targetAlive(t)) return false;
-    if (this.targetDist(u, t) > range) return false;
+    if (this.targetDist(u, t) > range * CC.highGroundFactor(u.x, u.z, t.x, t.z)) return false;
     var w = CC.WEAPONS[u.weapon];
     if (w.arc) return true;
     return this.lineOfSight(u.x, u.z, t.x, t.z, t.kind === 'hq' ? t : null);
@@ -529,7 +547,7 @@
       var e = this.units[i];
       if (!e.alive || e.team === u.team) continue;
       var d = CC.dist(u.x, u.z, e.x, e.z) - e.radius;
-      if (d > w.range || d >= bestD) continue;
+      if (d > this.rangeTo(u, e.x, e.z) || d >= bestD) continue;
       if (!w.arc && !this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
       best = e; bestD = d;
     }
@@ -543,31 +561,44 @@
     return null;
   };
 
-  /** Fire the unit's weapon toward a ground point. */
-  World.prototype.fireAt = function (u, tx, tz) {
+  /**
+   * Fire the unit's weapon toward a point on the ground (aiming at chest height there).
+   * Shots from higher ground reach farther, scatter less and hit harder.
+   */
+  World.prototype.fireAt = function (u, tx, tz, aimY) {
     var w = CC.WEAPONS[u.weapon];
+    var edge = CC.highGroundFactor(u.x, u.z, tx, tz);
+    var ground = CC.heightAt(u.x, u.z);
+    var targetGround = CC.heightAt(tx, tz);
+    if (aimY == null) aimY = targetGround + 1.0;
     var dx = tx - u.x, dz = tz - u.z;
     var d = Math.sqrt(dx * dx + dz * dz);
     if (d < 0.05) return null;
     u.facing = Math.atan2(dx, dz);
-    var spread = w.spread * this.aimSpread(u);
+    u.aimAt = Math.atan2(dx, dz);
+    var spread = w.spread * this.aimSpread(u) / edge;
     var pellets = w.pellets || 1;
     var p = null;
     for (var k = 0; k < pellets; k++) {
       var ang = u.facing + (this.rng.next() - 0.5) * 2 * spread;
       var sin = Math.sin(ang), cos = Math.cos(ang);
       var sx = u.x + sin * (u.radius + 0.3), sz = u.z + cos * (u.radius + 0.3);
-      var sy = u.type === 'tank' ? 1.3 : (u.type === 'turret' ? 1.3 : 1.1);
+      var sy = ground + (u.type === 'tank' || u.type === 'turret' ? 1.3 : 1.1);
+      var range = w.range * edge;
+      var flight = Math.max(0.05, Math.min(d, range) / w.speed);
       p = {
         id: this.nextId++, team: u.team, owner: u.id, weapon: u.weapon,
-        x: sx, y: sy, z: sz, vx: sin * w.speed, vy: 0, vz: cos * w.speed,
-        dmg: w.dmg, splash: w.splash, arc: !!w.arc, ttl: w.range / w.speed * 1.15
+        x: sx, y: sy, z: sz, vx: sin * w.speed, vy: (aimY - sy) / flight, vz: cos * w.speed,
+        dmg: w.dmg * (1 + (edge - 1) * 0.5), splash: w.splash, arc: !!w.arc, shell: !!w.shell,
+        ttl: range / w.speed * 1.15
       };
-      if (w.arc) {
-        var dd = CC.clamp(d, 2, w.range);
+      if (w.arc || w.shell) {
+        // lobbed: grenades fly over walls, tank shells drop a little on the way
+        var dd = CC.clamp(d, 2, range);
         var time = dd / w.speed;
-        p.vy = (0.5 * CC.GRAVITY * time * time - sy) / time;
-        p.ttl = time + 1;
+        var landY = w.arc ? targetGround : aimY;
+        p.vy = (landY - sy + 0.5 * CC.GRAVITY * time * time) / time;
+        p.ttl = time + (w.arc ? 1 : 0.6);
         p.tx = u.x + Math.sin(ang) * dd; p.tz = u.z + Math.cos(ang) * dd;
       }
       this.projectiles.push(p);
@@ -607,7 +638,7 @@
     var sx = hq.x + dx / len * 0.6, sz = hq.z + dz / len * 0.6;
     this.projectiles.push({
       id: this.nextId++, team: team.id, owner: null, weapon: 'hqGun', fromHq: true,
-      x: sx, y: 3.4, z: sz, vx: Math.sin(ang) * w.speed, vy: -2.2 / (bestD / w.speed), vz: Math.cos(ang) * w.speed,
+      x: sx, y: 3.4, z: sz, vx: Math.sin(ang) * w.speed, vy: (CC.heightAt(best.x, best.z) + 1 - 3.4) / (bestD / w.speed), vz: Math.cos(ang) * w.speed,
       dmg: w.dmg, splash: 0, arc: false, ttl: w.range / w.speed * 1.2
     });
     hq.cooldown = w.cd;
@@ -699,7 +730,7 @@
       var hd = CC.pointBoxDist(x, z, team.hq);
       if (hd <= r) this.damageHq(team, p.dmg * (1 - 0.5 * CC.clamp(hd / r, 0, 1)), p.team, p.weapon);
     }
-    this.emit('explosion', { x: x, z: z, r: r, weapon: p.weapon });
+    this.emit('explosion', { x: x, z: z, y: CC.heightAt(x, z), r: r, weapon: p.weapon });
   };
 
   World.prototype.updateProjectiles = function (dt) {
@@ -712,18 +743,27 @@
       var dead = false;
       for (var s = 0; s < steps && !dead; s++) {
         p.x += p.vx * sub; p.y += p.vy * sub; p.z += p.vz * sub;
-        if (p.arc) p.vy -= CC.GRAVITY * sub;
+        if (p.arc || p.shell) p.vy -= CC.GRAVITY * sub;
         p.ttl -= sub;
+        var floor = CC.heightAt(p.x, p.z);
         if (p.arc) {
-          if (p.y <= 0.05) { p.y = 0; this.explode(p, p.x, p.z); dead = true; }
+          if (p.y <= floor + 0.05) { p.y = floor; this.explode(p, p.x, p.z); dead = true; }
           else if (p.ttl <= 0) dead = true;
           continue;
+        }
+        // hills soak up low shots
+        if (p.y < floor) {
+          p.y = floor;
+          if (p.splash > 0) this.explode(p, p.x, p.z);
+          else this.emit('impact', { x: p.x, z: p.z, y: p.y });
+          dead = true;
+          break;
         }
         // walls and buildings
         for (var k = 0; k < this.solids.length && !dead; k++) {
           var b = this.solids[k];
           if (b.kind === 'hq' && (b.hp <= 0 || b.team === p.team)) continue;
-          if (p.y > b.h || !CC.pointInBox(p.x, p.z, b, 0.02)) continue;
+          if (p.y > CC.solidTop(b) || !CC.pointInBox(p.x, p.z, b, 0.02)) continue;
           if (b.kind === 'hq' && b.team !== p.team) {
             if (p.splash > 0) this.explode(p, p.x, p.z);
             else { this.damageHq(this.teams[b.team], p.dmg, p.team, p.weapon); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
@@ -737,7 +777,9 @@
         // units
         for (var j = 0; j < this.units.length && !dead; j++) {
           var u = this.units[j];
-          if (!u.alive || u.team === p.team || p.y > u.height) continue;
+          if (!u.alive || u.team === p.team) continue;
+          var ug = CC.heightAt(u.x, u.z);
+          if (p.y > ug + u.height + 0.2 || p.y < ug - 0.3) continue;
           var hr = u.radius + 0.2;
           var dx = u.x - p.x, dz = u.z - p.z;
           if (dx * dx + dz * dz > hr * hr) continue;
