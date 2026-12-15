@@ -1,0 +1,10 @@
+{
+  "name": "crate-clash",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Crate Clash: a small squad battle game. Stack crates on your pad to build units, beat the AI teams.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "UNLICENSED"
+}
