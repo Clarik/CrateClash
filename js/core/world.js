@@ -65,7 +65,7 @@
     var px = -dz, pz = dx;                  // sideways
     var team = {
       id: t.id, name: t.name, color: t.color, css: t.css, isPlayer: !!t.isPlayer,
-      attackAt: t.attackAt || 6,
+      style: t.style || 'balanced',
       alive: true,
       dir: { x: dx, z: dz },
       hq: { x: bx, z: bz, w: 4, d: 4, h: 3, hp: CC.HQ_HP, maxHp: CC.HQ_HP, team: t.id, kind: 'hq', cooldown: 0, aim: 0 },
@@ -537,22 +537,53 @@
     return this.lineOfSight(u.x, u.z, t.x, t.z, t.kind === 'hq' ? t : null);
   };
 
-  /** Nearest enemy unit in range and sight, else an enemy HQ in range. */
+  /** Does this unit pick targets smartly (focus fire, counters, finishing off) or just shoot the nearest? */
+  World.prototype.smartAim = function (u) {
+    return this.teams[u.team].isPlayer || this.difficulty.focus;
+  };
+
+  /**
+   * Lower is better. Smart units prefer targets their weapon counters, targets that are nearly
+   * dead, targets their teammates are already shooting, and crate carriers; they leave turrets
+   * for later unless they carry something that breaks buildings.
+   */
+  World.prototype.targetScore = function (u, e, d, range) {
+    var s = d / range;
+    if (!this.smartAim(u)) return s;
+    var mult = CC.damageMult(u.weapon, e.armor);
+    s += (e.hp / e.maxHp) * 0.8;
+    s -= (mult - 1) * 1.2;
+    if (e.carrying) s -= 0.3;
+    if (e.static && mult <= 1) s += 0.4;
+    var focus = 0;
+    for (var i = 0; i < this.units.length && focus < 3; i++) {
+      var a = this.units[i];
+      if (a !== u && a.alive && a.team === u.team && a.target === e) focus++;
+    }
+    return s - focus * 0.25;
+  };
+
+  /** Best enemy unit in range and sight, else an enemy HQ in range. */
   World.prototype.findTarget = function (u) {
     var w = CC.WEAPONS[u.weapon];
-    var best = null, bestD = Infinity;
+    var best = null, bestS = Infinity;
+    var maxD = Infinity;
     // sieging units hit the base they were sent to unless someone is right on top of them
-    if (u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range)) bestD = 5;
+    var sieging = u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range);
+    if (sieging) maxD = 5;
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
       if (!e.alive || e.team === u.team) continue;
       var d = CC.dist(u.x, u.z, e.x, e.z) - e.radius;
-      if (d > this.rangeTo(u, e.x, e.z) || d >= bestD) continue;
+      var range = this.rangeTo(u, e.x, e.z);
+      if (d > range || d >= maxD) continue;
+      var sc = this.targetScore(u, e, d, range);
+      if (sc >= bestS) continue;
       if (!w.arc && !this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
-      best = e; bestD = d;
+      best = e; bestS = sc;
     }
     if (best) return best;
-    if (u.siege != null && bestD === 5) return this.teams[u.siege].hq;
+    if (sieging) return this.teams[u.siege].hq;
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
       if (team.id === u.team || !team.alive) continue;

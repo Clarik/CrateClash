@@ -1,23 +1,43 @@
-/* Crate Clash - team brains for the AI teams and for your own squadmates. */
+/*
+ * Crate Clash - team brains for the AI teams and for your own squadmates.
+ *
+ * Team level (every THINK seconds): size up every army, decide whether to build up, defend or
+ * attack, pick the weakest target, choose what to build to counter the enemy, and call off an
+ * attack that is going badly.
+ * Unit level (every few tenths of a second): gather, build, defend, follow or attack; on top of
+ * that every unit dodges incoming grenades and shells, falls back to base to heal when badly hurt,
+ * and picks firing spots on high ground or behind cover.
+ */
 (function (root) {
   'use strict';
   var CC = root.CC || (root.CC = {});
 
   var THINK = 0.3;     // team decisions
-  var UNIT_THINK = 0.25;
+
+  /** Team personalities: Red raids early and steals, Gold digs in with turrets and waits for a bigger push. */
+  var STYLES = {
+    raider: { name: 'raider', edge: 0.9, steal: 1.5, turret: 0.6, minWave: 4 },
+    builder: { name: 'builder', edge: 1.15, steal: 0.7, turret: 1.8, minWave: 5 },
+    balanced: { name: 'balanced', edge: 1, steal: 1, turret: 1, minWave: 4 }
+  };
+  CC.AI_STYLES = STYLES;
 
   var AI = {};
 
   AI.init = function (world) {
     world.teams.forEach(function (t) {
+      var style = STYLES[t.style] || STYLES.balanced;
       t.brain = {
         thinkT: world.rng.next() * THINK,
         mode: 'build',
+        style: style,
         targetSize: 2,
-        attackAt: t.attackAt + world.rng.int(0, 1),
         attackTeam: null,
         threat: null,
-        stealChance: t.id === 1 ? 0.5 : 0.25
+        threatPower: 0,
+        sized: null,
+        lastAttackEnd: -99,
+        stealChance: CC.clamp(world.difficulty.steal * style.steal, 0, 0.9)
       };
     });
   };
@@ -39,18 +59,78 @@
   }
   AI.enemiesNear = enemiesNear;
 
-  /** Choose which enemy base to push toward: close and damaged bases first. */
-  AI.chooseAttackTeam = function (world, team) {
-    var best = null, bestScore = Infinity;
-    for (var i = 0; i < world.teams.length; i++) {
-      var t = world.teams[i];
-      if (t.id === team.id || !t.alive) continue;
-      var d = CC.dist(team.hq.x, team.hq.z, t.hq.x, t.hq.z);
-      var size = world.teamUnits(t.id, true).length;
-      var score = d * (0.5 + t.hq.hp / t.hq.maxHp) * (1 + size * 0.08) * world.rng.range(0.8, 1.2);
-      if (t.isPlayer) score *= 0.9;
-      if (score < bestScore) { bestScore = score; best = t; }
+  // ------------------------------------------------------------ sizing up armies
+
+  /** Fighting strength of one unit: roughly sqrt(health x damage per second), so armies add up. */
+  AI.power = function (u) {
+    var dps = (CC.dps(u.weapon, 'light') + CC.dps(u.weapon, 'heavy')) / 2;
+    return Math.sqrt(Math.max(0, u.hp) * dps);
+  };
+  var HQ_GUN_POWER = 40;
+
+  /** Total strength of a team's units within r of (x, z); turrets count, and so does a standing base gun in reach. */
+  AI.powerNear = function (world, teamId, x, z, r) {
+    var sum = 0;
+    for (var i = 0; i < world.units.length; i++) {
+      var u = world.units[i];
+      if (u.alive && u.team === teamId && CC.dist(u.x, u.z, x, z) <= r) sum += AI.power(u);
     }
+    var hq = world.teams[teamId].hq;
+    if (hq.hp > 0 && CC.dist(hq.x, hq.z, x, z) <= r + 6) sum += HQ_GUN_POWER;
+    return sum;
+  };
+
+  /** Strength of every enemy unit within r of (x, z). */
+  AI.enemyPowerNear = function (world, teamId, x, z, r) {
+    var sum = 0;
+    for (var i = 0; i < world.units.length; i++) {
+      var u = world.units[i];
+      if (u.alive && u.team !== teamId && CC.dist(u.x, u.z, x, z) <= r) sum += AI.power(u);
+    }
+    return sum;
+  };
+
+  /** What the team knows about the battlefield this moment. */
+  AI.sizeUp = function (world, team) {
+    var hq = team.hq, pad = team.pad;
+    var s = { own: 0, threat: 0, threatUnits: 0, enemies: [], enemyArmor: { light: 0, heavy: 0, structure: 0 } };
+    world.teamUnits(team.id, true).forEach(function (u) { s.own += AI.power(u); });
+    for (var i = 0; i < world.units.length; i++) {
+      var e = world.units[i];
+      if (!e.alive || e.team === team.id) continue;
+      if (CC.dist(e.x, e.z, hq.x, hq.z) < 18 || CC.dist(e.x, e.z, pad.x, pad.z) < 14) { s.threat += AI.power(e); s.threatUnits++; }
+      s.enemyArmor[e.armor] += AI.power(e);
+    }
+    world.teams.forEach(function (t) {
+      if (t.id === team.id || !t.alive) return;
+      var army = 0;
+      world.teamUnits(t.id, true).forEach(function (u) { army += AI.power(u); });
+      s.enemies.push({
+        id: t.id,
+        army: army,
+        defense: AI.powerNear(world, t.id, t.hq.x, t.hq.z, 20),
+        hqFrac: t.hq.hp / t.hq.maxHp,
+        dist: CC.dist(hq.x, hq.z, t.hq.x, t.hq.z),
+        isPlayer: t.isPlayer
+      });
+    });
+    var total = s.enemyArmor.light + s.enemyArmor.heavy + s.enemyArmor.structure || 1;
+    s.share = { light: s.enemyArmor.light / total, heavy: s.enemyArmor.heavy / total, structure: s.enemyArmor.structure / total };
+    return s;
+  };
+
+  /**
+   * Choose which enemy base to push toward: the one whose defense is weakest for the reward.
+   * A damaged base, a nearby base and a base whose army is away fighting elsewhere all look better.
+   */
+  AI.chooseAttackTeam = function (world, team, sized) {
+    var s = sized || AI.sizeUp(world, team);
+    var best = null, bestScore = Infinity;
+    s.enemies.forEach(function (en) {
+      var score = (en.defense + 25) * (0.45 + en.hqFrac * 0.55) * (0.7 + en.dist / 100) * world.rng.range(0.9, 1.1);
+      if (en.isPlayer) score *= 0.95;
+      if (score < bestScore) { bestScore = score; best = en; }
+    });
     return best ? best.id : null;
   };
 
@@ -58,20 +138,50 @@
     return { x: team.pad.x + team.dir.x * 7, z: team.pad.z + team.dir.z * 7 };
   };
 
-  /** Next stack size the AI saves up for. */
-  AI.chooseSize = function (world, team, mobile) {
-    var rng = world.rng;
-    if (mobile.length < 3) return 2;
-    if (world.time < 60) return rng.pick([2, 3]);
-    var options = [];
-    if (mobile.length < CC.MOBILE_CAP) options.push([2, 2], [3, 3], [4, 3], [6, 2]);
-    var freeSlot = team.turretSlots.some(function (s) { return !s.used || !s.used.alive; });
-    if (freeSlot) options.push([5, 1.2]);
-    var noRocket = mobile.some(function (u) { return u.canCarry && u.weapon !== 'rocket'; });
-    if (noRocket) options.push([1, mobile.length >= CC.MOBILE_CAP ? 3 : 0.8]);
-    if (!options.length) return 1;
-    return rng.weighted(options);
+  // ------------------------------------------------------------ what to build
+
+  /**
+   * Scores for each stack size (1..6), from what the enemy fields and what the team needs:
+   * rockets and tanks against heavy armor, heavies against swarms of troopers, grenadiers and
+   * tanks to crack turrets, turrets when the base keeps getting hit. 0 means "not now".
+   */
+  AI.buildScores = function (world, team, mobile, sized) {
+    var s = sized || AI.sizeUp(world, team);
+    var b = team.brain || { style: STYLES.balanced, threatPower: 0 };
+    var sh = s.share;
+    var scores = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    var full = mobile.length >= CC.MOBILE_CAP;
+    var freeSlot = team.turretSlots.some(function (sl) { return !sl.used || !sl.used.alive; });
+    var noRocket = mobile.some(function (u) { return u.canCarry && u.weapon === u.baseWeapon; });
+    if (!full) {
+      scores[2] = 1 + sh.light * 0.3 + (mobile.length < 4 ? 2 : 0);
+      scores[3] = 0.8 + sh.structure * 1.4 + sh.light * 0.4;
+      scores[4] = 0.6 + sh.light * 1.6;
+      scores[6] = world.time < 60 ? 0 : 0.4 + sh.heavy * 1.8 + sh.structure * 0.8;
+    }
+    if (noRocket) scores[1] = (full ? 2.2 : 0.2) + sh.heavy * 1.6 + sh.structure * 0.5;
+    if (freeSlot) scores[5] = 0.25 * b.style.turret + Math.min(1.5, (b.threatPower || 0) / 120) * b.style.turret;
+    if (world.time < 60) { scores[4] = scores[6] = 0; scores[5] *= 0.3; }
+    return scores;
   };
+
+  /** Next stack size the AI saves up for (a weighted pick that leans hard toward the best score). */
+  AI.chooseSize = function (world, team, mobile, sized) {
+    if (mobile.length < 3) return 2;
+    var scores = AI.buildScores(world, team, mobile, sized);
+    var options = [];
+    for (var k = 1; k <= CC.MAX_STACK; k++) if (scores[k] > 0) options.push([k, scores[k] * scores[k]]);
+    if (!options.length) return 1;
+    return world.rng.weighted(options);
+  };
+
+  // ------------------------------------------------------------ team decisions
+
+  function centroid(units) {
+    var x = 0, z = 0;
+    units.forEach(function (u) { x += u.x; z += u.z; });
+    return { x: x / units.length, z: z / units.length };
+  }
 
   AI.thinkTeam = function (world, team) {
     var b = team.brain;
@@ -80,58 +190,45 @@
     var pad = team.pad;
     var n = pad.crates.length;
     var ai = aiControlled(world, team);
+    var s = AI.sizeUp(world, team);
+    b.sized = s;
+    b.threatPower = s.threat;
+    b.threat = s.threatUnits ? (enemiesNear(world, team.id, team.hq.x, team.hq.z, 18) || enemiesNear(world, team.id, pad.x, pad.z, 14)) : null;
+    var threat = b.threat;
 
-    // threats near home
-    var threat = enemiesNear(world, team.id, team.hq.x, team.hq.z, 15) || enemiesNear(world, team.id, pad.x, pad.z, 12);
-    b.threat = threat;
-
-    if (ai) {
-      if (b.mode === 'build' && mobile.length >= b.attackAt && world.time >= CC.AI_ATTACK_AFTER) {
-        b.mode = 'attack';
-        b.wave = 'rally';
-        b.rallyT = 0;
-        b.attackTeam = AI.chooseAttackTeam(world, team);
-        if (b.attackTeam != null) world.emit('attackStart', { team: team.id, target: b.attackTeam });
-      } else if (b.mode === 'attack') {
-        b.rallyT += THINK;
-        if (b.wave === 'rally') {
-          // wait for the wave to gather in front of the base, then go together
-          var rp = AI.rallyPoint(team);
-          var ready = mobile.filter(function (u) { return u.role === 'attack' && CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
-          var attackers = mobile.filter(function (u) { return u.role === 'attack'; }).length;
-          if (b.rallyT > 14 || (attackers > 0 && ready >= attackers * 0.7)) b.wave = 'go';
-        }
-        if (mobile.length <= 2) b.mode = 'build';
-        else if (b.attackTeam == null || !world.teams[b.attackTeam].alive) b.attackTeam = AI.chooseAttackTeam(world, team);
-        if (b.attackTeam == null) b.mode = 'build';
-      }
-      if (n === 0 && b.lastCount !== 0) b.targetSize = AI.chooseSize(world, team, mobile);
-      // a full squad saves for rockets or turrets only
-      if (mobile.length >= CC.MOBILE_CAP && CC.RECIPES[b.targetSize].kind === 'unit' && b.targetSize !== 5) b.targetSize = 1;
-      b.lastCount = n;
-    }
+    if (ai) AI.strategy(world, team, mobile, s);
 
     var player = world.playerUnit();
     var carriers = mobile.filter(function (u) { return u.canCarry && !world.isPlayerControlled(u); });
     var others = mobile.filter(function (u) { return !world.isPlayerControlled(u); });
     var builder = null;
 
-    if (ai && n >= b.targetSize && n > 0) {
-      var bestD = Infinity;
-      others.forEach(function (u) {
-        var d = CC.dist(u.x, u.z, pad.x, pad.z);
-        if (d < bestD) { bestD = d; builder = u; }
-      });
-      if (builder) builder.role = 'build';
+    if (ai) {
+      if (n === 0 && b.lastCount !== 0) b.targetSize = AI.chooseSize(world, team, mobile, s);
+      // a full squad saves for rockets or turrets only
+      if (mobile.length >= CC.MOBILE_CAP && CC.RECIPES[b.targetSize].kind === 'unit' && b.targetSize !== 5) b.targetSize = 1;
+      b.lastCount = n;
+      if (n >= b.targetSize && n > 0) {
+        var bestD = Infinity;
+        var weaponRecipe = CC.RECIPES[n].kind === 'weapon';
+        others.forEach(function (u) {
+          if (u.retreating) return;
+          if (weaponRecipe && (!u.canCarry || u.weapon !== u.baseWeapon)) return;
+          var d = CC.dist(u.x, u.z, pad.x, pad.z);
+          if (d < bestD) { bestD = d; builder = u; }
+        });
+        if (builder) builder.role = 'build';
+      }
     }
 
     if (!ai) {
       // your squadmates follow your order
       var order = team.squadOrder;
-      if (b.attackTeam == null || !world.teams[b.attackTeam].alive) b.attackTeam = AI.chooseAttackTeam(world, team);
+      if (b.attackTeam == null || !world.teams[b.attackTeam].alive) b.attackTeam = AI.chooseAttackTeam(world, team, s);
       others.forEach(function (u) {
         if (u.carrying) { u.role = 'gather'; return; }
-        if (order === 'gather') u.role = u.canCarry ? 'gather' : 'defend';
+        // gatherers drop what they are doing to fight off raiders at home
+        if (order === 'gather') u.role = u.canCarry && !s.threatUnits ? 'gather' : 'defend';
         else if (order === 'follow') u.role = player ? 'follow' : 'defend';
         else if (order === 'attack') u.role = b.attackTeam != null ? 'attack' : 'defend';
         else u.role = 'defend';
@@ -157,19 +254,138 @@
       if (u.carrying || gatherers.length < wantGather) gatherers.push(u);
     });
 
+    // under threat: send the closest fighters home until they outgun the raiders
+    var defenders = [];
+    if (s.threat > 0) {
+      var need = s.threat * 1.3;
+      var have = (team.hq.hp > 0 ? HQ_GUN_POWER : 0);
+      world.teamUnits(team.id).forEach(function (u) { if (u.static) have += AI.power(u); });
+      others.filter(function (u) { return u !== builder && gatherers.indexOf(u) < 0; })
+        .sort(function (a, c) { return CC.dist(a.x, a.z, team.hq.x, team.hq.z) - CC.dist(c.x, c.z, team.hq.x, team.hq.z); })
+        .forEach(function (u) { if (have < need) { defenders.push(u); have += AI.power(u); } });
+    }
+    // an attacking team still leaves one guard at home once it is big enough
+    if (b.mode === 'attack' && !defenders.length && others.length >= 6) {
+      var guard = others.filter(function (u) { return u !== builder && gatherers.indexOf(u) < 0; })
+        .sort(function (a, c) { return CC.dist(a.x, a.z, team.hq.x, team.hq.z) - CC.dist(c.x, c.z, team.hq.x, team.hq.z); })[0];
+      if (guard) defenders.push(guard);
+    }
+
     others.forEach(function (u) {
       if (u === builder) return;
       if (gatherers.indexOf(u) >= 0) u.role = 'gather';
-      else if (threat) u.role = 'defend';
+      else if (defenders.indexOf(u) >= 0) u.role = 'defend';
       else u.role = b.mode === 'attack' ? 'attack' : 'defend';
     });
   };
 
+  /** Build up, attack, or call an attack off, from the size-up. */
+  AI.strategy = function (world, team, mobile, s) {
+    var b = team.brain;
+    var edge = b.style.edge * world.difficulty.attackEdge;
+    if (b.mode === 'build') {
+      if (world.time < (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) || mobile.length < b.style.minWave) return;
+      if (world.time - b.lastAttackEnd < 12) return; // regroup a moment after a wave
+      var target = AI.chooseAttackTeam(world, team, s);
+      if (target == null) return;
+      var en = s.enemies.filter(function (e) { return e.id === target; })[0];
+      // keep a gatherer and the home defense out of the sum
+      var spare = s.own * Math.max(0.4, 1 - 1.6 / mobile.length) - s.threat;
+      var go = spare >= en.defense * edge || mobile.length >= CC.MOBILE_CAP - 1;
+      if (go) {
+        b.mode = 'attack';
+        b.wave = 'rally';
+        b.rallyT = 0;
+        b.attackTeam = target;
+        world.emit('attackStart', { team: team.id, target: target });
+      }
+      return;
+    }
+    // attacking
+    b.rallyT += THINK;
+    var attackers = mobile.filter(function (u) { return u.role === 'attack'; });
+    if (b.attackTeam == null || !world.teams[b.attackTeam].alive) {
+      b.attackTeam = AI.chooseAttackTeam(world, team, s);
+      if (b.attackTeam == null) { b.mode = 'build'; return; }
+    }
+    if (b.wave === 'rally') {
+      var rp = AI.rallyPoint(team);
+      var ready = attackers.filter(function (u) { return CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
+      if (b.rallyT > 14 || (attackers.length > 0 && ready >= attackers.length * 0.7)) b.wave = 'go';
+    }
+    var homeDefense = AI.powerNear(world, team.id, team.hq.x, team.hq.z, 18);
+    var callOff = null;
+    if (mobile.length <= 2) callOff = 'small';
+    else if (s.threat > homeDefense * 1.1 && s.threat > 60) callOff = 'home';
+    else if (b.wave === 'go' && attackers.length) {
+      var c = centroid(attackers);
+      b.waveCenter = c;
+      var ours = 0;
+      attackers.forEach(function (u) { ours += AI.power(u); });
+      var theirs = AI.enemyPowerNear(world, team.id, c.x, c.z, 15);
+      var thq = world.teams[b.attackTeam].hq;
+      if (thq.hp > 0 && CC.pointBoxDist(c.x, c.z, thq) < 16) theirs += HQ_GUN_POWER;
+      var nearlyDown = thq.hp < thq.maxHp * 0.25 && CC.pointBoxDist(c.x, c.z, thq) < 20;
+      if (ours < theirs * 0.6 && !nearlyDown) callOff = 'losing';
+    }
+    if (callOff) {
+      b.mode = 'build';
+      b.wave = null;
+      b.lastAttackEnd = world.time;
+      if (callOff !== 'small') world.emit('retreatWave', { team: team.id, reason: callOff });
+    }
+  };
+
   // ------------------------------------------------------------ unit behavior
 
+  /** An enemy grenade or shell about to land near the unit, or null. */
+  AI.incomingBlast = function (world, u) {
+    for (var i = 0; i < world.projectiles.length; i++) {
+      var p = world.projectiles[i];
+      if (p.team === u.team || !p.splash || p.tx == null || p.ttl > 1.4) continue;
+      if (CC.dist(u.x, u.z, p.tx, p.tz) < p.splash + u.radius + 0.4) return p;
+    }
+    return null;
+  };
+
   /**
-   * Move toward an enemy until it is in range; true when engaging.
-   * leash (optional {x,z,r}) ignores enemies farther than r from that point.
+   * Best firing spot near the unit against an enemy at (ex, ez): somewhere it can hit from,
+   * preferring high ground, and cover that blocks the enemy's view when it is hurt.
+   * Returns null when staying put is about as good.
+   */
+  AI.firingSpot = function (world, u, ex, ez) {
+    var w = CC.WEAPONS[u.weapon];
+    var hurt = u.hp < u.maxHp * 0.55;
+    function score(x, z) {
+      if (world.grid.isBlocked(x, z)) return -Infinity;
+      var d = CC.dist(x, z, ex, ez);
+      var reach = w.range * CC.highGroundFactor(x, z, ex, ez);
+      var sees = w.arc || world.lineOfSight(x, z, ex, ez, null);
+      var s = 0;
+      if (d <= reach * 0.9 && sees) s += 3;
+      else if (!hurt) return -Infinity;
+      s += CC.heightEdge(x, z, ex, ez) * 1.2;
+      if (hurt && !world.lineOfSight(ex, ez, x, z, null)) s += w.arc ? 2.5 : 1.5;
+      s -= CC.dist(u.x, u.z, x, z) * 0.12;
+      return s;
+    }
+    var here = score(u.x, u.z);
+    var best = null, bestS = here + 0.6;
+    for (var ring = 3; ring <= 7; ring += 4) {
+      for (var k = 0; k < 8; k++) {
+        var a = k / 8 * Math.PI * 2 + u.id;
+        var x = u.x + Math.sin(a) * ring, z = u.z + Math.cos(a) * ring;
+        var sc = score(x, z);
+        if (sc > bestS) { bestS = sc; best = { x: x, z: z }; }
+      }
+    }
+    return best;
+  };
+
+  /**
+   * Fight the nearest enemy: hold a good firing spot, keep range against shorter-ranged enemies,
+   * close in with a scattergun. leash (optional {x,z,r}) ignores enemies farther than r from that point.
+   * True when engaging.
    */
   function engage(world, u, radius, leash) {
     var e = enemiesNear(world, u.team, u.x, u.z, radius);
@@ -177,9 +393,27 @@
     if (leash && CC.dist(leash.x, leash.z, e.x, e.z) > leash.r) return false;
     var w = CC.WEAPONS[u.weapon];
     var d = CC.dist(u.x, u.z, e.x, e.z);
+    var reach = world.rangeTo(u, e.x, e.z);
+    var theirReach = CC.WEAPONS[e.weapon].range * CC.highGroundFactor(e.x, e.z, u.x, u.z);
     var inSight = w.arc || world.lineOfSight(u.x, u.z, e.x, e.z, null);
-    if (d <= w.range * 0.8 && inSight) { u.moveTo = null; return true; }
-    world.setMove(u, e.x, e.z, w.range * 0.7);
+
+    if (!u.static && (u.spotT || 0) <= world.time) {
+      u.spotT = world.time + 1.2;
+      u.spot = AI.firingSpot(world, u, e.x, e.z);
+    }
+    if (u.spot) {
+      if (CC.dist(u.x, u.z, u.spot.x, u.spot.z) > 0.6) { world.setMove(u, u.spot.x, u.spot.z, 0.4); return true; }
+      u.spot = null;
+    }
+    // kite: outranged enemies never get close
+    if (reach > theirReach + 2 && d < theirReach + 0.5 && !w.pellets) {
+      var away = Math.atan2(u.x - e.x, u.z - e.z);
+      world.setMove(u, u.x + Math.sin(away) * 3, u.z + Math.cos(away) * 3, 0.3);
+      return true;
+    }
+    var want = w.pellets ? reach * 0.55 : reach * 0.8;
+    if (d <= want && inSight) { u.moveTo = null; return true; }
+    world.setMove(u, e.x, e.z, w.pellets ? reach * 0.45 : reach * 0.7);
     return true;
   }
 
@@ -201,17 +435,31 @@
     return false;
   }
 
+  /** Does the team need a repair kit? (base hurt, or several hurt units at home) */
+  AI.wantsRepair = function (world, team) {
+    if (team.hq.hp <= 0) return false;
+    if (team.hq.hp < team.hq.maxHp * 0.75) return true;
+    var hurt = 0;
+    world.teamUnits(team.id).forEach(function (u) { if (u.hp < u.maxHp * 0.5) hurt++; });
+    return hurt >= 3;
+  };
+
   function pickCrate(world, u, allowSteal) {
     var best = null, bestD = Infinity;
-    var home = world.teams[u.team].pad;
+    var team = world.teams[u.team];
+    var home = team.pad;
+    var wantKit = AI.wantsRepair(world, team);
+    var wantGun = u.weapon === u.baseWeapon;
     for (var i = 0; i < world.crates.length; i++) {
       var c = world.crates[i];
       if (c.state !== 'ground' && !(c.state === 'falling' && c.y < 9)) continue;
+      if (c.kind === 'repair' && !wantKit) continue;
       if (crateTaken(world, u, c)) continue;
       // prefer crates near us and near home, and keep away from enemy bases
       var d = CC.dist(u.x, u.z, c.x, c.z) + CC.dist(c.x, c.z, home.x, home.z);
-      var homeHq = world.teams[u.team].hq;
-      var ownD = CC.dist(c.x, c.z, homeHq.x, homeHq.z);
+      if (c.kind === 'repair') d -= 25;
+      else if (c.kind === 'armory') d += wantGun ? -15 : 10;
+      var ownD = CC.dist(c.x, c.z, team.hq.x, team.hq.z);
       for (var e = 0; e < world.teams.length; e++) {
         var et = world.teams[e];
         if (et.id === u.team || !et.alive) continue;
@@ -224,11 +472,11 @@
     if (best) return best;
     if (!allowSteal) return null;
     for (var t = 0; t < world.teams.length; t++) {
-      var team = world.teams[t];
-      if (team.id === u.team || !team.alive || !team.pad.crates.length) continue;
-      var top = team.pad.crates[team.pad.crates.length - 1];
+      var et2 = world.teams[t];
+      if (et2.id === u.team || !et2.alive || !et2.pad.crates.length) continue;
+      var top = et2.pad.crates[et2.pad.crates.length - 1];
       if (crateTaken(world, u, top)) continue;
-      var dd = CC.dist(u.x, u.z, team.pad.x, team.pad.z);
+      var dd = CC.dist(u.x, u.z, et2.pad.x, et2.pad.z);
       if (dd < bestD) { bestD = dd; best = top; }
     }
     return best;
@@ -243,8 +491,45 @@
     return { x: cx + Math.sin(a) * r, z: cz + Math.cos(a) * r };
   }
 
+  /** Healing spot behind the base, away from the pad. */
+  function restSpot(team, u) {
+    var side = (u.id % 2 ? 1 : -1) * 2.5;
+    return { x: team.hq.x - team.dir.x * 4 - team.dir.z * side, z: team.hq.z - team.dir.z * 4 + team.dir.x * side };
+  }
+
+  /** Dodging and falling back come before any role. True when the unit is busy with them. */
+  AI.survive = function (world, u) {
+    if (u.static) return false;
+    var blast = AI.incomingBlast(world, u);
+    if (blast) {
+      var a = Math.atan2(u.x - blast.tx, u.z - blast.tz);
+      if (CC.dist(u.x, u.z, blast.tx, blast.tz) < 0.2) a = u.facing + Math.PI / 2;
+      var r = blast.splash + u.radius + 1.2;
+      world.setMove(u, blast.tx + Math.sin(a) * r, blast.tz + Math.cos(a) * r, 0.3);
+      u.dodging = true;
+      return true;
+    }
+    u.dodging = false;
+    var team = world.teams[u.team];
+    var frac = u.hp / u.maxHp;
+    var low = u.type === 'tank' ? 0.25 : 0.3;
+    if (u.retreating && (frac >= 0.8 || team.hq.hp <= 0)) u.retreating = false;
+    if (!u.retreating && frac < low && !u.carrying && u.role !== 'build' && team.hq.hp > 0 &&
+        CC.dist(u.x, u.z, team.hq.x, team.hq.z) > CC.BASE_HEAL_RADIUS - 2 && enemiesNear(world, u.team, u.x, u.z, 16)) {
+      u.retreating = true;
+      world.emit('unitRetreat', { unit: u.id, team: u.team });
+    }
+    if (u.retreating) {
+      var s = restSpot(team, u);
+      world.setMove(u, s.x, s.z, 1);
+      return true;
+    }
+    return false;
+  };
+
   AI.act = function (world, u) {
     if (u.role !== 'attack') u.siege = null;
+    if (AI.survive(world, u)) return;
     var team = world.teams[u.team];
     var b = team.brain;
     var pad = team.pad;
@@ -254,9 +539,9 @@
       case 'build': {
         d = CC.dist(u.x, u.z, pad.x, pad.z);
         if (d <= pad.r - 0.4) {
-          if (u.carrying && pad.crates.length < CC.MAX_STACK) world.tryDrop(u);
+          if (u.carrying && (u.carrying.kind === 'repair' || pad.crates.length < CC.MAX_STACK)) world.tryDrop(u);
           var r = world.tryBuild(u);
-          if (r.ok || pad.crates.length === 0) u.role = null;
+          if (r.ok || pad.crates.length === 0 || /first/.test(r.reason || '')) u.role = null;
           u.moveTo = null;
         } else world.setMove(u, pad.x, pad.z, 0.8);
         return;
@@ -265,20 +550,18 @@
         if (u.carrying) {
           d = CC.dist(u.x, u.z, pad.x, pad.z);
           if (d <= pad.r - 0.4) {
-            if (pad.crates.length < CC.MAX_STACK) { world.tryDrop(u); u.crateTarget = null; }
+            if (u.carrying.kind === 'repair' || pad.crates.length < CC.MAX_STACK) { world.tryDrop(u); u.crateTarget = null; }
             u.moveTo = null;
           } else world.setMove(u, pad.x, pad.z, 0.8);
           return;
         }
         var playerSquad = team.isPlayer && !world.autoPlayer;
-        if (pad.crates.length >= CC.MAX_STACK || (!playerSquad && pad.crates.length >= b.targetSize)) {
-          // nothing to do until someone builds: guard the pad
-          if (!engage(world, u, 11)) { var s0 = defendSlot(world, u); world.setMove(u, s0.x, s0.z, 1); }
-          return;
-        }
+        var padFull = pad.crates.length >= CC.MAX_STACK || (!playerSquad && pad.crates.length >= b.targetSize);
         if (!validCrateTarget(world, u, u.crateTarget)) {
-          var steal = !playerSquad && world.time > CC.AI_ATTACK_AFTER && world.rng.next() < b.stealChance;
+          var steal = !padFull && !playerSquad && world.time > CC.AI_ATTACK_AFTER && world.rng.next() < b.stealChance;
           u.crateTarget = pickCrate(world, u, steal);
+          // with a full pad only kits and armory crates are worth a trip
+          if (padFull && u.crateTarget && u.crateTarget.kind === 'normal') u.crateTarget = null;
         }
         var c = u.crateTarget;
         if (!c) {
@@ -308,7 +591,12 @@
         }
         // close to the target base: hit the building; otherwise fight back and keep pushing
         u.siege = CC.pointBoxDist(u.x, u.z, hq) < 20 ? tt.id : null;
-        if (engage(world, u, u.siege != null ? 5 : 8)) return;
+        if (engage(world, u, u.siege != null ? 6 : 10)) return;
+        // stay with the wave: whoever runs ahead waits for the rest
+        if (b.waveCenter && aiControlled(world, team)) {
+          var ahead = CC.dist(b.waveCenter.x, b.waveCenter.z, hq.x, hq.z) - CC.dist(u.x, u.z, hq.x, hq.z);
+          if (ahead > 6 && u.siege == null) { u.moveTo = null; return; }
+        }
         if (CC.pointBoxDist(u.x, u.z, hq) <= w.range * 0.8 &&
             (w.arc || world.lineOfSight(u.x, u.z, hq.x, hq.z, hq))) { u.moveTo = null; return; }
         world.setMove(u, hq.x, hq.z, 2 + w.range * 0.6);
@@ -351,7 +639,8 @@
       if (!u.alive || u.static || world.isPlayerControlled(u)) continue;
       u.aiT -= dt;
       if (u.aiT > 0) continue;
-      u.aiT = UNIT_THINK;
+      // AI teams react as fast as the difficulty allows; your squadmates at normal speed
+      u.aiT = world.teams[u.team].isPlayer ? CC.DIFFICULTY.normal.think : world.difficulty.think;
       AI.act(world, u);
     }
   };

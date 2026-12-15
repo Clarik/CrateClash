@@ -22,11 +22,11 @@
   CC.MOBILE_CAP = 10;         // mobile units per team
   CC.TURRET_CAP = 3;
   CC.BUILD_COOLDOWN = 1.0;
-  CC.HQ_HP = 1000;
+  CC.HQ_HP = 2000;
   CC.REINFORCE_DELAY = 20;    // a team with fewer than REINFORCE_BELOW units gets a free trooper this often
   CC.REINFORCE_BELOW = 3;
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
-  CC.AI_ATTACK_AFTER = 75;    // AI teams do not launch attacks before this time
+  CC.AI_ATTACK_AFTER = 100;   // AI teams do not launch attacks before this time (Normal; see DIFFICULTY.firstAttack)
   CC.START_UNITS = 4;
   CC.REPAIR_CHANCE = 0.1;     // share of dropped crates that are repair kits
   CC.ARMORY_CHANCE = 0.08;    // ... and armory crates, which hand the unit that grabs them a special gun
@@ -40,8 +40,8 @@
   /** Player is team 0. Bases sit 30 units from the center. */
   CC.TEAMS = [
     { id: 0, name: 'Blue', color: 0x3b82f6, css: '#3b82f6', isPlayer: true, base: { x: 0, z: 30 } },
-    { id: 1, name: 'Red', color: 0xe5484d, css: '#e5484d', isPlayer: false, base: { x: -24, z: -18 }, attackAt: 5 },
-    { id: 2, name: 'Gold', color: 0xf5a524, css: '#f5a524', isPlayer: false, base: { x: 24, z: -18 }, attackAt: 6 }
+    { id: 1, name: 'Red', color: 0xe5484d, css: '#e5484d', isPlayer: false, base: { x: -24, z: -18 }, style: 'raider' },
+    { id: 2, name: 'Gold', color: 0xf5a524, css: '#f5a524', isPlayer: false, base: { x: 24, z: -18 }, style: 'builder' }
   ];
 
   /**
@@ -80,13 +80,13 @@
    * Guns shred light infantry, rockets and cannons crack heavy armor, grenades and rockets break buildings.
    */
   CC.WEAPONS = {
-    blaster: { name: 'Blaster', dmg: 7, cd: 0.45, range: 15, speed: 34, splash: 0, spread: 0.07, vs: { light: 1, heavy: 0.6, structure: 0.5 } },
-    grenade: { name: 'Grenades', dmg: 30, cd: 1.4, range: 13, speed: 13, splash: 3, spread: 0.02, arc: true, vs: { light: 1, heavy: 0.8, structure: 1.5 } },
-    minigun: { name: 'Minigun', dmg: 4, cd: 0.1, range: 14, speed: 40, splash: 0, spread: 0.1, vs: { light: 1.3, heavy: 0.6, structure: 0.4 } },
-    rocket: { name: 'Rocket Launcher', dmg: 50, cd: 0.9, range: 18, speed: 22, splash: 2.6, spread: 0.02, ammo: 10, vs: { light: 0.6, heavy: 1.6, structure: 1.4 } },
+    blaster: { name: 'Blaster', dmg: 7, cd: 0.45, range: 15, speed: 34, splash: 0, spread: 0.07, vs: { light: 1, heavy: 0.6, structure: 0.4 } },
+    grenade: { name: 'Grenades', dmg: 30, cd: 1.4, range: 13, speed: 13, splash: 3, spread: 0.02, arc: true, vs: { light: 1, heavy: 0.8, structure: 1.25 } },
+    minigun: { name: 'Minigun', dmg: 4, cd: 0.1, range: 14, speed: 40, splash: 0, spread: 0.1, vs: { light: 1.3, heavy: 0.6, structure: 0.3 } },
+    rocket: { name: 'Rocket Launcher', dmg: 50, cd: 0.9, range: 18, speed: 22, splash: 2.6, spread: 0.02, ammo: 10, vs: { light: 0.6, heavy: 1.6, structure: 1.2 } },
     turretGun: { name: 'Turret Gun', dmg: 12, cd: 0.4, range: 20, speed: 40, splash: 0, spread: 0.03, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
-    hqGun: { name: 'Base Gun', dmg: 9, cd: 0.5, range: 16, speed: 38, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
-    cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 26, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.4 } },
+    hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 38, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
+    cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 26, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.2 } },
     // special guns from armory crates
     sniper: { name: 'Long Rifle', dmg: 55, cd: 1.7, range: 26, speed: 75, splash: 0, spread: 0.004, ammo: 8, vs: { light: 1.3, heavy: 0.7, structure: 0.3 } },
     scatter: { name: 'Scattergun', dmg: 7, cd: 0.85, range: 8.5, speed: 30, splash: 0, spread: 0.2, pellets: 7, ammo: 14, vs: { light: 1.2, heavy: 1, structure: 0.5 } }
@@ -131,9 +131,9 @@
    * steal = chance an AI gatherer raids an enemy pad when it has no free crate.
    */
   CC.DIFFICULTY = {
-    easy: { name: 'Easy', aim: 2.2, think: 0.5, attackEdge: 1.8, steal: 0.1, focus: false },
-    normal: { name: 'Normal', aim: 1, think: 0.25, attackEdge: 1.35, steal: 0.3, focus: true },
-    hard: { name: 'Hard', aim: 0.6, think: 0.15, attackEdge: 1.15, steal: 0.5, focus: true }
+    easy: { name: 'Easy', aim: 2.2, think: 0.5, attackEdge: 2, steal: 0.1, focus: false, firstAttack: 150 },
+    normal: { name: 'Normal', aim: 1, think: 0.25, attackEdge: 1.5, steal: 0.3, focus: true, firstAttack: 100 },
+    hard: { name: 'Hard', aim: 0.6, think: 0.15, attackEdge: 1.2, steal: 0.5, focus: true, firstAttack: 70 }
   };
 
   CC.ORDERS = ['follow', 'defend', 'attack', 'gather'];
