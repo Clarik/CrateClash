@@ -73,12 +73,12 @@ Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, o
 - **The build-up:** the boss walks into the middle of the map after 75 seconds. A bar at the top of the screen counts down, then shows its health.
 - **What it does:** it picks a base to wreck (whoever has hurt it most lately, otherwise the nearest), walks around rocks, walls and bases to get there (it is tall enough to wade the river, slowly) and lobs mortar shells, every other one at that base and the rest at the biggest crowd. Anything that gets close is stomped after a short wind-up: it crouches and a red circle appears on the ground, so step back.
 - **Phases:** below two thirds of its health it adds rocket salvos and starts calling scrap drones. Below one third it moves faster and calls drones more often. After 12 minutes it is enraged and attacks faster still.
-- **Health:** grows with the number of teams, a little faster than the count, because every extra team brings more guns and gives the fight more time: 11,000 with two teams, 20,000 with three and 52,000 with four on Normal. Easy and Hard change its health and damage.
+- **Health:** grows with the number of teams, a little faster than the count, because every extra team brings more guns and gives the fight more time: 11,000 with two teams, 22,000 with three and 52,000 with four on Normal. Easy and Hard change its health and damage.
 - **Friendly fire:** in a raid your bullets, shells, grenades and splash hurt your allies' units and bases, and theirs hurt yours. Your own squad is always safe. The AI allies hold fire and step sideways when an ally is in the line of fire or next to where a grenade or shell would land, but a unit walking into a blast still gets hit. The feed tells you when someone hits an ally, and the end screen counts the units knocked out by allies.
 - **Winning and losing:** you win when the boss falls and lose only when every base has fallen. If your base falls first, you lose your pad and your backup troopers, but you keep the units you have and fight on beside your allies (and if your squad is wiped out too, the camera follows the fight). AI teams that lose their base send everything they have left at the boss. A watched raid ends the same way.
 - **No stealing:** in a raid nobody takes crates from an ally's pad.
 
-In simulation on Normal (v4.2 rules: slower, dodgeable shots, bolder AI squads, the knife lunge; raid bases keep their full health), AI-only raids were won about 6 to 7 times in 10 with two, three or four teams; Easy was won every time, and Hard about half the time with three teams and 2 times in 3 with two. A raid usually lasts about four minutes. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
+In simulation on Normal (v4.2 rules: slower, dodgeable shots, bolder AI squads, the knife lunge, the more accurate Minigun; raid bases keep their full health), AI-only raids were won about 6 to 7 times in 10 with two, three or four teams; Easy was won every time, and Hard about half the time with three teams and 2 times in 3 with two. A raid usually lasts about four minutes. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
 
 ## What a stack builds
 
@@ -113,7 +113,7 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 | --- | --- | --- |
 | Blaster (trooper) | troopers | heavies, tanks, buildings |
 | Grenades (grenadier) | buildings, groups | |
-| Minigun (heavy) | troopers | tanks, buildings |
+| Minigun (heavy) | troopers: tight aim, so nearly every bullet hits a target that stands still (each bullet is light) | tanks, buildings, targets that dodge |
 | Rocket Launcher | heavies, tanks, buildings | troopers |
 | Tank cannon | heavies, tanks, buildings | troopers |
 | Long Rifle | troopers at long range | buildings |

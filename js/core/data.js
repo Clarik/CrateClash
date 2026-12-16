@@ -61,7 +61,7 @@
   CC.WEAPONS = {
     blaster: { name: 'Blaster', dmg: 7, cd: 0.45, range: 15, speed: 21, splash: 0, spread: 0.07, vs: { light: 1, heavy: 0.6, structure: 0.4 } },
     grenade: { name: 'Grenades', dmg: 30, cd: 1.4, range: 13, speed: 13, splash: 3, spread: 0.02, arc: true, vs: { light: 1, heavy: 0.8, structure: 1.25 } },
-    minigun: { name: 'Minigun', dmg: 4, cd: 0.1, range: 14, speed: 24, splash: 0, spread: 0.1, vs: { light: 1.3, heavy: 0.6, structure: 0.3 } },
+    minigun: { name: 'Minigun', dmg: 3, cd: 0.1, range: 14, speed: 24, splash: 0, spread: 0.05, vs: { light: 1.3, heavy: 0.6, structure: 0.3 } },
     rocket: { name: 'Rocket Launcher', dmg: 50, cd: 0.9, range: 18, speed: 17, splash: 2.6, spread: 0.02, ammo: 10, vs: { light: 0.6, heavy: 1.6, structure: 1.2 } },
     turretGun: { name: 'Turret Gun', dmg: 12, cd: 0.4, range: 20, speed: 25, splash: 0, spread: 0.03, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
     hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 23, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
@@ -117,7 +117,7 @@
    * and grows angrier after enrageAt so a raid always ends.
    */
   CC.BOSS_TEAM = 8;              // team id of the boss and its drones (never a real team)
-  CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11000, 3: 20000, 4: 52000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.05, dmg: 1.0 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720 };
+  CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11000, 3: 22000, 4: 52000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.05, dmg: 1.0 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720 };
 
   /** What a stack of N crates on your pad builds when you press Build. */
   CC.RECIPES = {

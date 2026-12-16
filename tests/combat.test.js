@@ -173,3 +173,23 @@ test('AI shots can be dodged by stepping aside after seeing them', () => {
   assert.ok(still > 0.6, 'standing still gets hit (' + still.toFixed(2) + ')');
   assert.ok(step < 0.45, 'side-stepping mostly dodges (' + step.toFixed(2) + ')');
 });
+
+test('the Minigun lands most of its bullets on a target that stands still at mid range', () => {
+  let shots = 0, hits = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    const w = new CC.World({ seed, noAI: true, startUnits: 0, startCrates: 0, homeCrates: 0, map: 'snow' });
+    w.crateTimer = 1e9;
+    const me = w.spawnUnit(0, 'trooper', 0, 2); w.takeControl(me);
+    const sh = w.spawnUnit(1, 'heavy', 0, 2 - 11);
+    const orig = w.damageUnit.bind(w);
+    w.damageUnit = function (u, a, b, wp) { if (u === me) { hits++; return; } orig(u, a, b, wp); };
+    for (let i = 0; i < 60 * 10; i++) {
+      for (const e of w.drainEvents()) if (e.type === 'shot' && e.unit === sh.id) shots++;
+      w.setInput({ moveX: 0, moveZ: 0, aimX: 0, aimZ: -20, fire: false });
+      w.update(1 / 60); sh.hp = sh.maxHp; me.hp = me.maxHp; sh.x = 0; sh.z = 2 - 11;
+    }
+  }
+  assert.ok(shots > 50, 'shots ' + shots);
+  assert.ok(hits / shots > 0.85, 'minigun hit rate ' + Math.round(100 * hits / shots) + '%');
+  assert.ok(CC.WEAPONS.minigun.spread < CC.WEAPONS.blaster.spread, 'tighter than the blaster');
+});
