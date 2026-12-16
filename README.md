@@ -12,11 +12,13 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys, 
 | --- | --- |
 | W A S D | Move |
 | Mouse, left click (hold) | Aim and shoot (or swing a sword or hammer) |
-| F | Stab with your knife (close up) |
+| F | Stab with your knife: locks on to the nearest enemy in front and lunges a step to reach it |
 | E or right click | Pick up or drop a crate |
 | B | Build from your pad (stand on it) |
 | Tab or Q | Switch to another squad member |
-| 1 2 3 4 | Squad order: follow, defend, attack, gather |
+| 1 to 6 | Add a build to your build list (by crate count: 1 Rocket Launcher ... 6 Tank) |
+| ~ (the key left of 1) | Take the first build off your build list |
+| Shift + 1 2 3 4 | Squad order: follow, defend, attack, gather (or click the order buttons) |
 | Mouse wheel | Zoom |
 | M | Sound on or off |
 | H | Show or hide the help panel (how to play, every key, weapons, Boss Raid) |
@@ -76,7 +78,7 @@ Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, o
 - **Winning and losing:** you win when the boss falls and lose only when every base has fallen. If your base falls first, you lose your pad and your backup troopers, but you keep the units you have and fight on beside your allies (and if your squad is wiped out too, the camera follows the fight). AI teams that lose their base send everything they have left at the boss. A watched raid ends the same way.
 - **No stealing:** in a raid nobody takes crates from an ally's pad.
 
-In simulation on Normal (v4.1 rules: you fight on after your base falls, the boss walks around walls, melee weapons in play), AI-only raids were won about 6 times in 10 with two or three teams and about 8 in 10 with four; Easy was won every time and Hard 3 to 4 times in 10 with two or three teams. A raid usually lasts four to six minutes. With the AI's care about friendly fire, allies cause about 2 to 10 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
+In simulation on Normal (v4.2 rules: slower, dodgeable shots, bolder AI squads, the knife lunge), AI-only raids were won about 6 to 7 times in 10 with two, three or four teams; Easy was won every time, and Hard about half the time with three teams and 2 times in 3 with two. A raid usually lasts about four minutes. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
 
 ## What a stack builds
 
@@ -89,6 +91,8 @@ In simulation on Normal (v4.1 rules: you fight on after your base falls, the bos
 | 5 | Turret next to your base (up to 3) |
 | 6 | Tank (cannon with arcing shells and a turret that turns on its own; can't carry crates) |
 
+**Build list.** Press 1 to 6 to line up builds, for example 2 2 4 for two troopers and then a heavy. The list shows under the pad card. When your pad has enough crates for the first item, the nearest free squadmate walks over and builds it from the top of the stack (any extra crates stay), and the list moves on. **~** takes the first item off. If the first item can't be built yet (squad full, no turret room), the pad card says why. A full pad (6 crates) is always built, list or not, so your squad never stands around waiting. You can still press B yourself at any time.
+
 A pad holds up to 6 crates and a team can have up to 10 mobile units. You can steal the top crate from an enemy pad, and the AI teams will steal from yours once the match is under way.
 
 ## Rules worth knowing
@@ -96,7 +100,8 @@ A pad holds up to 6 crates and a team can have up to 10 mobile units. You can st
 - Each base has a gun on its roof that shoots at nearby enemies.
 - A team that drops below 3 units gets a free trooper every 20 seconds. A team that is wiped out gets one straight away, unless it got one in the last 30 seconds.
 - A team is out only when its base is destroyed. Your squad dying is not the end, but losing your base is.
-- Your squad mates follow your order. Gather is the default: they collect crates and stack them on your pad, and rush home to defend when enemies get close. Only you press B to build.
+- Your squad mates follow your order. Gather is the default: they collect crates and stack them on your pad, and rush home to defend when enemies get close. They build what is on your build list, and a full pad; anything else is yours to build with B.
+- Shots are fast but not instant. AI gunners aim only part of the way ahead of a moving target (more on Hard, less on Easy), so a unit that keeps moving or steps aside when it sees a shot coming takes far fewer hits than one standing still.
 - Units resting near their own base heal once they haven't been hit for 3 seconds.
 
 ## Weapons and counters
@@ -114,9 +119,9 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 | Scattergun | anything up close | buildings |
 | Sword | groups up close: hits everyone in an arc in front | anything that keeps its distance |
 | Slam Hammer | crowds and heavies: winds up, then hits everyone around you and throws them back | ranged units, fast targets |
-| Knife (every trooper, grenadier and heavy) | one enemy right next to you | anything not touching you, buildings |
+| Knife (every trooper, grenadier and heavy) | one enemy within a step or two in front of you | anything farther, buildings |
 
-**Melee.** Every trooper, grenadier and heavy carries a knife: press **F** to stab the closest enemy in front of you. It hits hard but only reaches arm's length, hits one target, and never an ally. The AI stabs any enemy that gets right next to it. The **Sword** and **Slam Hammer** come from armory crates and replace your gun until they break (30 swings for the sword, 14 for the hammer): left click to swing toward the mouse. The sword cuts through everyone in a wide arc in front of you with no wind-up. The hammer takes a short wind-up (a red circle shows where it lands, and you slow down), then hits everyone around you and knocks them back. Melee doesn't get the high-ground bonus, and gunners will try to back away from you. In Boss Raid the sword and hammer hit allies too, so the AI holds a swing and steps around when an ally is in it.
+**Melee.** Every trooper, grenadier and heavy carries a knife: press **F** to stab. It turns to the nearest enemy in front of you and, if that enemy is a step away, lunges to reach it, so you don't need to aim exactly. It hits hard, hits one target only, and never an ally. The AI stabs any enemy that gets right next to it. The **Sword** and **Slam Hammer** come from armory crates and replace your gun until they break (30 swings for the sword, 14 for the hammer): left click to swing toward the mouse. The sword cuts through everyone in a wide arc in front of you with no wind-up. The hammer takes a short wind-up (a red circle shows where it lands, and you slow down), then hits everyone around you and knocks them back. Melee doesn't get the high-ground bonus, and gunners will try to back away from you. In Boss Raid the sword and hammer hit allies too, so the AI holds a swing and steps around when an ally is in it.
 
 ## Special crates
 
@@ -133,11 +138,12 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 
 The rivals size up the battlefield every few moments and decide what to do:
 
-- **Gather, defend or attack:** they compare their army with each enemy's defence and only attack when they clearly outgun the target, picking whoever is weakest, most damaged or closest. A wave gathers at a rally point before it pushes in.
+- **Gather, defend or attack:** they compare their army with each enemy's defence and attack once they outgun the target, picking whoever is weakest, most damaged or closest. A wave gathers at a rally point before it pushes in.
 - **Call off:** a wave falls back when it is losing the fight, when too few of it are left, or when its own base is under attack.
 - **Defend:** raiders near the base pull the nearest fighters home, sized to the threat.
 - **Counter-build:** they build rockets and tanks against armour, heavies against swarms of troopers, and turrets when their base keeps getting raided.
 - **Fight smart:** focus fire on one target, finish off the wounded, go for targets their gun counters, dodge incoming grenades and shells, climb hills for high ground, kite enemies that can't shoot as far, and take cover when hurt.
+- **Aggressive:** waves go out early and often, a wave only calls itself off when it is clearly losing, every unit (your squad too) goes after enemies it spots well beyond its gun's reach, and hurt units keep fighting longer before going home. All of this is one set of numbers, `CC.AGGRO` in `js/core/data.js`.
 - **Retreat:** badly hurt units go home to heal and come back. Gatherers grab repair kits when their base is damaged and armory crates when they want a better gun.
 - **Plans:** each AI team plays one plan, picked at random each match unless you chose one:
   - **Balanced:** a bit of everything.
