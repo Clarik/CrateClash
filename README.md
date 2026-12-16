@@ -27,10 +27,11 @@ The title screen sets up the match, and the game remembers your choices:
 
 - **Team names and colours:** type a name for each team and click a colour. Eight colours are on offer and no two teams can share one; picking a colour another team wears swaps the two. An empty name uses the colour's name.
 - **Play or watch:** play your team, or pick **Watch the AI** and every team is run by the AI (see below).
+- **Game:** **Versus** (every team for itself) or **Boss Raid** (every team against one giant boss, see below).
 - **Rivals:** one AI team for a duel, two for a three-way fight or three for a four-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it. With four teams crates come a little faster.
 - **Plan for each AI team:** click the button at the end of an AI team's row to pick its plan, or leave it on Random plan for a different one each match (plans are listed under The AI teams).
 - **Map:** one of four environments, or Random for a different one each match.
-- **AI:** Easy, Normal or Hard. Hard aims better, thinks faster, attacks sooner and steals more; Easy shoots the nearest enemy and attacks late.
+- **AI:** Easy, Normal or Hard (in Boss Raid this row reads **Boss** and sets how tough the boss is instead). Hard aims better, thinks faster, attacks sooner and steals more; Easy shoots the nearest enemy and attacks late.
 
 **Reset setup to defaults** (asks first) puts names, colours, rivals, plans, map and difficulty back to the start.
 
@@ -58,6 +59,20 @@ Pick **Watch the AI** on the title screen and press Watch. Every team is AI-run,
 | P or Esc, R, T | Menu, restart, back to team setup |
 
 After 10 minutes a watched match goes into overtime: every base loses a little health each second and the AI teams attack more readily, so a match always ends, usually within about 16 minutes. The end screen names the winner and each team's plan, knockouts and builds.
+
+## Boss Raid
+
+Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, one to three of them) are on the same side against the **Junk Titan**, a giant scrap robot. Everyone else is still a bot: it's you and the AI, no other players. You can also watch a raid with every team AI-run.
+
+- **The build-up:** the boss walks into the middle of the map after 75 seconds. A bar at the top of the screen counts down, then shows its health.
+- **What it does:** it picks a base to wreck (whoever has hurt it most lately, otherwise the nearest), walks over anything in its way and lobs mortar shells, every other one at that base and the rest at the biggest crowd. Anything that gets close is stomped after a short wind-up: it crouches and a red circle appears on the ground, so step back.
+- **Phases:** below two thirds of its health it adds rocket salvos and starts calling scrap drones. Below one third it moves faster and calls drones more often. After 12 minutes it is enraged and attacks faster still.
+- **Health:** grows with the number of teams, a little faster than the count, because every extra team brings more guns and gives the fight more time: 11,000 with two teams, 20,000 with three and 44,000 with four on Normal. Easy and Hard change its health and damage.
+- **Friendly fire:** in a raid your bullets, shells, grenades and splash hurt your allies' units and bases, and theirs hurt yours. Your own squad is always safe. The AI allies hold fire and step sideways when an ally is in the line of fire or next to where a grenade or shell would land, but a unit walking into a blast still gets hit. The feed tells you when someone hits an ally, and the end screen counts the units knocked out by allies.
+- **Winning and losing:** you win when the boss falls and lose when your own base does, even if your allies are still standing. A watched raid ends when the boss falls or every base does.
+- **No stealing:** in a raid nobody takes crates from an ally's pad.
+
+In simulation on Normal, AI-only raids were won about 6 times in 10 with two teams, about half the time with three and about 8 in 10 with four; Easy was won every time and Hard well under half the time. A raid usually lasts four to six minutes. With the AI's care about friendly fire, allies cause about 3 to 8 percent of the units lost in a raid; without it, closer to a quarter.
 
 ## What a stack builds
 
@@ -128,7 +143,7 @@ The rivals size up the battlefield every few moments and decide what to do:
 
 ## Tests
 
-The game rules, terrain, the four maps, the AI's choices and plans, watched matches, the team setup and headless runs of the browser code (playing, resets and watching) are covered by tests that run in Node 18 or later:
+The game rules, terrain, the four maps, the AI's choices and plans, watched matches, the team setup, the boss and friendly fire in Boss Raid, and headless runs of the browser code (playing, resets, watching and raids) are covered by tests that run in Node 18 or later:
 
 ```
 node --test
@@ -136,7 +151,7 @@ node --test
 
 ## Code layout
 
-- `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation and the AI.
+- `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation, the AI and the Boss Raid boss (`boss.js`).
 - `js/render` draws the scene with Three.js.
 - `js/core/maps.js` holds the four environments.
 - `js/ui` handles input, the HUD, the setup screen, the watch-mode camera and sound.
