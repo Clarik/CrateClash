@@ -88,6 +88,12 @@
         case 'built': if (e.team === 0) { this.tone(523, 0.12, 'triangle', 0.25); var s = this; setTimeout(function () { s.tone(784, 0.18, 'triangle', 0.25); }, 110); } break;
         case 'hqDestroyed': this.noise(1.2, 0.7, 400); break;
         case 'armory': if (e.team === 0) this.tone(440, 0.25, 'triangle', 0.22, 2); break;
+        case 'melee':
+          if (!near) break;
+          if (e.kind === 'slam') { if (this.gate('slam', 0.08)) { this.noise(0.35, 0.45, 300); this.tone(90, 0.25, 'sine', 0.3, 0.5); } }
+          else if (e.kind === 'sweep') { if (this.gate('swoosh', 0.06)) this.noise(0.12, 0.25, 3000); }
+          else if (this.gate('stab', 0.06)) this.tone(e.hits ? 1200 : 900, 0.06, 'square', 0.08, 0.6);
+          break;
         case 'repaired': if (e.team === 0) this.tone(392, 0.35, 'sine', 0.25, 1.5); break;
       }
     }

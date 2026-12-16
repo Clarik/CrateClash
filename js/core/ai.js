@@ -130,6 +130,8 @@
   /** Fighting strength of one unit: roughly sqrt(health x damage per second), so armies add up. */
   AI.power = function (u) {
     var dps = (CC.dps(u.weapon, 'light') + CC.dps(u.weapon, 'heavy')) / 2;
+    // melee has to walk up to its target first, so it counts for less than its damage
+    if (CC.WEAPONS[u.weapon].melee) dps *= 0.55;
     return Math.sqrt(Math.max(0, u.hp) * dps);
   };
   var HQ_GUN_POWER = 40;
@@ -561,6 +563,22 @@
     var theirReach = CC.WEAPONS[e.weapon].range * CC.highGroundFactor(e.x, e.z, u.x, u.z);
     var inSight = w.arc || world.lineOfSight(u.x, u.z, e.x, e.z, null);
 
+    if (w.melee) {
+      // melee: walk right up to it (keep a step back from the boss's stomp when it crouches; survive() handles that)
+      var edge = d - e.radius;
+      if (world.raid && u.blockedT != null && world.time - u.blockedT < 0.5 && (u.sideT || 0) <= world.time) {
+        // an ally is in the swing: circle round the target for a clear one
+        u.sideT = world.time + 1;
+        var ca = Math.atan2(u.x - e.x, u.z - e.z) + (u.id % 2 ? 1 : -1) * 1.2;
+        var cr = e.radius + reach * 0.7;
+        world.setMove(u, e.x + Math.sin(ca) * cr, e.z + Math.cos(ca) * cr, 0.3);
+        return true;
+      }
+      if ((u.sideT || 0) > world.time && u.moveTo) return true;
+      if (edge <= reach * 0.8 && inSight) { u.moveTo = null; return true; }
+      world.setMove(u, e.x, e.z, e.radius + reach * 0.6);
+      return true;
+    }
     if (!u.static && (u.spotT || 0) <= world.time) {
       u.spotT = world.time + 1.2;
       u.spot = AI.firingSpot(world, u, e.x, e.z);

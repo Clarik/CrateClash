@@ -9,7 +9,8 @@ Double-click `index.html`. No install, no server and no internet connection are 
 | Key | Action |
 | --- | --- |
 | W A S D | Move |
-| Mouse, left click (hold) | Aim and shoot |
+| Mouse, left click (hold) | Aim and shoot (or swing a sword or hammer) |
+| F | Stab with your knife (close up) |
 | E or right click | Pick up or drop a crate |
 | B | Build from your pad (stand on it) |
 | Tab or Q | Switch to another squad member |
@@ -108,11 +109,16 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 | Tank cannon | heavies, tanks, buildings | troopers |
 | Long Rifle | troopers at long range | buildings |
 | Scattergun | anything up close | buildings |
+| Sword | groups up close: hits everyone in an arc in front | anything that keeps its distance |
+| Slam Hammer | crowds and heavies: winds up, then hits everyone around you and throws them back | ranged units, fast targets |
+| Knife (every trooper, grenadier and heavy) | one enemy right next to you | anything not touching you, buildings |
+
+**Melee.** Every trooper, grenadier and heavy carries a knife: press **F** to stab the closest enemy in front of you. It hits hard but only reaches arm's length, hits one target, and never an ally. The AI stabs any enemy that gets right next to it. The **Sword** and **Slam Hammer** come from armory crates and replace your gun until they break (30 swings for the sword, 14 for the hammer): left click to swing toward the mouse. The sword cuts through everyone in a wide arc in front of you with no wind-up. The hammer takes a short wind-up (a red circle shows where it lands, and you slow down), then hits everyone around you and knocks them back. Melee doesn't get the high-ground bonus, and gunners will try to back away from you. In Boss Raid the sword and hammer hit allies too, so the AI holds a swing and steps around when an ally is in it.
 
 ## Special crates
 
 - **Repair kit** (white with a green cross): drop it on your own pad to repair your base and heal nearby units. On an enemy pad it is just a crate.
-- **Armory crate** (steel with yellow stripes): picking it up hands that unit a Long Rifle or a Scattergun with limited ammo.
+- **Armory crate** (steel with yellow stripes): picking it up hands that unit a Long Rifle, a Scattergun, a Sword or a Slam Hammer, with limited ammo or swings.
 
 ## Terrain
 

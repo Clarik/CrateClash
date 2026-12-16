@@ -150,7 +150,10 @@
     defend: function () { if (watching) spec.setSpeed(1); else world.setSquadOrder('defend'); },
     attack: function () { if (watching) spec.setSpeed(2); else world.setSquadOrder('attack'); },
     gather: function () { if (watching) spec.setSpeed(3); else world.setSquadOrder('gather'); },
-    action: function () { if (watching) spec.followAction(); },
+    action: function () {
+      if (watching) spec.followAction();
+      else if (started && !paused && !ended) world.playerStab();
+    },
     hold: function () { if (watching && started && !ended) spec.toggleHold(); },
     hints: function () { showHints(hints.classList.contains('hidden')); },
     pause: function () { if (answer(false)) return; if (!started) return; setPaused(!paused); },

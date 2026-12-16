@@ -149,11 +149,11 @@
         case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
         case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
-        case 'outOfAmmo': if (world.playerUnitId === e.unit) this.notice('Out of ammo, back to your ' + CC.WEAPONS[CC.UNIT_TYPES[(world.unitById(e.unit) || { type: 'trooper' }).type].weapon].name); break;
+        case 'outOfAmmo': if (world.playerUnitId === e.unit) this.notice((e.broke ? 'Your weapon broke' : 'Out of ammo') + ', back to your ' + CC.WEAPONS[CC.UNIT_TYPES[(world.unitById(e.unit) || { type: 'trooper' }).type].weapon].name); break;
         case 'armory':
           if (e.team === 0) {
             var gun = CC.WEAPONS[e.weapon];
-            if (world.playerUnitId === e.unit) this.notice('Armory crate: ' + gun.name + ' (' + gun.ammo + ' shots)');
+            if (world.playerUnitId === e.unit) this.notice('Armory crate: ' + gun.name + ' (' + gun.ammo + (gun.melee ? ' swings' : ' shots') + ')');
             else this.log('Your squad found a ' + esc(gun.name));
           }
           break;

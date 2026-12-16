@@ -100,6 +100,8 @@
       ball: new THREE.SphereGeometry(1, 16, 10),
       ring: new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2),
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
+      // a flat fan pointing along +z, for sword sweeps
+      sweep: new THREE.RingGeometry(0.35, 1, 20, 1, -Math.PI / 2 - CC.WEAPONS.sword.sweep, CC.WEAPONS.sword.sweep * 2).rotateX(-Math.PI / 2),
       cube: new THREE.BoxGeometry(0.18, 0.18, 0.18)
     };
   };
@@ -222,6 +224,18 @@
         m.body.position.y = Math.sin(self.time * 4 + u.id) * 0.12;
       } else if (m.legs.length) m.body.position.y = Math.abs(Math.sin(u.walk * 3)) * 0.06 * moving;
       if (m.rocket) m.rocket.visible = u.weapon === 'rocket';
+      if (m.sword) {
+        var melee = CC.WEAPONS[u.weapon].melee;
+        m.gun.visible = !melee;
+        m.sword.visible = u.weapon === 'sword';
+        m.hammer.visible = u.weapon === 'hammer';
+        // a sword swings across, the hammer goes up for its wind-up and comes down, the knife jabs out
+        var sw = Math.max(0, u.swingT || 0) / 0.25;
+        m.sword.rotation.y = u.weapon === 'sword' && sw > 0 ? (sw * 2 - 1) * 1.3 : 0;
+        m.hammer.rotation.x = u.slam ? -1.9 : (u.weapon === 'hammer' && sw > 0 ? 0.5 * sw : 0);
+        m.knife.visible = sw > 0 && !melee;
+        m.knife.position.z = 0.4 + (sw > 0 ? Math.sin(sw * Math.PI) * 0.35 : 0);
+      }
       m.torsoMat.emissive.setHex(u.flash > 0 ? 0xffffff : 0x000000);
       m.torsoMat.emissiveIntensity = u.flash > 0 ? 0.7 : 0;
       // health bar
@@ -410,6 +424,15 @@
     this.addFx(disc, life, function (o, t) { o.material.opacity = 0.25 + 0.45 * t; });
   };
 
+  /** A pale fan on the ground where a sword swing went. */
+  Renderer.prototype.spawnSweep = function (x, z, facing, r) {
+    var fan = new THREE.Mesh(this.fxGeo.sweep, new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+    fan.position.set(x, CC.heightAt(x, z) + 0.12, z);
+    fan.rotation.y = facing;
+    fan.scale.setScalar(r);
+    this.addFx(fan, 0.22, function (o, t) { o.material.opacity = 0.55 * (1 - t); });
+  };
+
   Renderer.prototype.spawnSmoke = function (x, y, z) {
     var puff = new THREE.Mesh(this.fxGeo.ball, new THREE.MeshBasicMaterial({ color: 0x6b6b6b, transparent: true, opacity: 0.45, depthWrite: false }));
     puff.position.set(x + (Math.random() - 0.5) * 1.2, y, z + (Math.random() - 0.5) * 1.2);
@@ -463,6 +486,12 @@
         case 'bossArrive': this.spawnRing(e.x, e.z, 0xff7a3d, 10); this.spawnExplosion(e.x, e.z, 5); this.shake = 0.6; break;
         case 'repaired': this.spawnRing(e.x, e.z, 0x4ade80, 9); break;
         case 'armory': this.spawnRing(e.x, e.z, 0xfacc15, 2.5); break;
+        case 'slamWindup': this.spawnWarning(e.x, e.z, e.r, e.t); break;
+        case 'melee':
+          if (e.kind === 'sweep') this.spawnSweep(e.x, e.z, e.facing, e.r);
+          else if (e.kind === 'slam') { this.spawnRing(e.x, e.z, 0xf59e0b, e.r * 1.05); this.spawnRing(e.x, e.z, 0x3a2e22, e.r * 0.8); this.shake = Math.max(this.shake || 0, 0.2); }
+          else if (e.hits) this.spawnSpark(e.x + Math.sin(e.facing) * 0.9, CC.heightAt(e.x, e.z) + 1, e.z + Math.cos(e.facing) * 0.9, 0xffffff);
+          break;
         case 'shot':
           if (e.weapon === 'cannon' || e.weapon === 'rocket' || e.weapon === 'sniper') this.spawnSpark(e.x, e.y, e.z, 0xffd27a);
           if (e.weapon === 'cannon' && e.unit != null) { var tankObj = this.unitObjs.get(e.unit); if (tankObj) tankObj.recoil = 1; }

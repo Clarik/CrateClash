@@ -122,8 +122,33 @@
     rocket.visible = false;
     body.add(rocket);
 
+    // melee: a sword or slam hammer from an armory crate replaces the gun; the knife shows while stabbing
+    var sword = new THREE.Group();
+    sword.add(box(0.07, 0.1, 1.05, mat(0xd7dde4, { metalness: 0.6, roughness: 0.3 }), 0, 0, 0.62));
+    sword.add(box(0.36, 0.08, 0.08, mat(0x8a6a2f), 0, 0, 0.08));
+    sword.add(box(0.07, 0.07, 0.22, mat(DARK), 0, 0, -0.06));
+    sword.position.set(0.22, 0.95, 0.3);
+    sword.visible = false;
+    body.add(sword);
+    var hammer = new THREE.Group();
+    var handle = cyl(0.045, 0.045, 1.0, mat(0x6b4a2f), 6);
+    handle.rotation.x = Math.PI / 2;
+    handle.position.z = 0.35;
+    hammer.add(handle);
+    hammer.add(box(0.5, 0.34, 0.34, mat(0x5b6270, { metalness: 0.5, roughness: 0.4 }), 0, 0, 0.85));
+    hammer.add(box(0.52, 0.08, 0.36, mat(0xf59e0b), 0, 0.12, 0.85));
+    hammer.position.set(0.18, 0.95, 0.25);
+    hammer.visible = false;
+    body.add(hammer);
+    var knife = new THREE.Group();
+    knife.add(box(0.04, 0.07, 0.36, mat(0xe5e7eb, { metalness: 0.6, roughness: 0.3 }), 0, 0, 0.2));
+    knife.add(box(0.06, 0.06, 0.12, mat(DARK), 0, 0, -0.02));
+    knife.position.set(-0.3, 0.95, 0.4);
+    knife.visible = false;
+    body.add(knife);
+
     if (heavy) body.scale.setScalar(1.15);
-    return { group: g, body: body, legs: legs, torsoMat: torsoMat, rocket: rocket, head: head };
+    return { group: g, body: body, legs: legs, torsoMat: torsoMat, rocket: rocket, head: head, gun: gun, sword: sword, hammer: hammer, knife: knife };
   }
 
   function makeTurret(teamColor) {

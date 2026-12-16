@@ -31,7 +31,7 @@
     // in Boss Raid the AI teams are your allies: they play at normal strength and difficulty makes the boss tougher
     this.difficulty = CC.DIFFICULTY[opts.raid ? 'normal' : this.difficultyKey];
     this.crateTimer = CC.CRATE_INTERVAL;
-    this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false };
+    this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, stab: false };
 
     this.mapKey = CC.MAPS[opts.map] ? opts.map : 'hills';
     this.map = CC.useMap(this.mapKey);
@@ -176,7 +176,8 @@
       role: null, moveTo: null, path: null, pathIdx: 0, pathGoal: null, repathT: 0,
       target: null, scanT: this.rng.next() * 0.2, aiT: this.rng.next() * 0.25,
       crateTarget: null, walk: 0, flash: 0, aimHold: 0, siege: null,
-      armor: t.armor || 'light', hurtT: -99, retreating: false
+      armor: t.armor || 'light', hurtT: -99, retreating: false,
+      knife: !!t.canCarry, knifeCd: 0, slam: null, swingT: 0
     };
     this.units.push(u);
     return u;
@@ -222,7 +223,7 @@
 
   World.prototype.moveUnit = function (u, dt) {
     if (u.static) { u.vx = u.vz = 0; return; }
-    var spd = u.speed * (u.carrying ? CC.CARRY_SLOW : 1);
+    var spd = u.speed * (u.carrying ? CC.CARRY_SLOW : 1) * (u.slam ? 0.3 : 1);
     var dx = 0, dz = 0;
     if (this.isPlayerControlled(u)) {
       dx = this.input.moveX; dz = this.input.moveZ;
@@ -569,13 +570,14 @@
 
   /** Range of a unit's weapon against a target, with the high-ground bonus. */
   World.prototype.rangeTo = function (u, tx, tz) {
-    return CC.WEAPONS[u.weapon].range * CC.highGroundFactor(u.x, u.z, tx, tz);
+    var w = CC.WEAPONS[u.weapon];
+    return w.range * (w.melee ? 1 : CC.highGroundFactor(u.x, u.z, tx, tz));
   };
 
   World.prototype.canHit = function (u, t, range) {
     if (!this.targetAlive(t)) return false;
-    if (this.targetDist(u, t) > range * CC.highGroundFactor(u.x, u.z, t.x, t.z)) return false;
     var w = CC.WEAPONS[u.weapon];
+    if (this.targetDist(u, t) > range * (w.melee ? 1 : CC.highGroundFactor(u.x, u.z, t.x, t.z))) return false;
     if (w.arc) return true;
     return this.lineOfSight(u.x, u.z, t.x, t.z, t.kind === 'hq' ? t : null);
   };
@@ -643,6 +645,13 @@
   World.prototype.allyInLine = function (u, tx, tz) {
     if (!this.raid) return null;
     var w = CC.WEAPONS[u.weapon];
+    if (w.melee) {
+      // a stab only finds enemies; a sweep or slam hits every ally in its reach
+      if (w.melee === 'stab') return null;
+      var hits = this.meleeVictims(u, u.weapon, Math.atan2(tx - u.x, tz - u.z));
+      for (var m = 0; m < hits.length; m++) if (!this.hostile(u.team, hits[m].team)) return hits[m];
+      return null;
+    }
     var dx = tx - u.x, dz = tz - u.z;
     var len = Math.sqrt(dx * dx + dz * dz) || 1;
     var splash = w.splash || 0;
@@ -674,6 +683,7 @@
    */
   World.prototype.fireAt = function (u, tx, tz, aimY) {
     var w = CC.WEAPONS[u.weapon];
+    if (w.melee) return this.swing(u, tx, tz);
     var edge = CC.highGroundFactor(u.x, u.z, tx, tz);
     var ground = CC.heightAt(u.x, u.z);
     var targetGround = CC.heightAt(tx, tz);
@@ -720,6 +730,127 @@
     return p;
   };
 
+  // ---------------------------------------------------------------- melee
+
+  /**
+   * Who a melee strike would hit: units and bases within reach of the wielder's centre
+   * (counted to the target's edge) and, for a stab or sweep, inside the cone in front.
+   * A stab only ever finds enemies. Sweeps and slams find every other team too, so in
+   * Boss Raid they hurt allies. Your own team is never hit.
+   */
+  World.prototype.meleeVictims = function (u, wkey, facing) {
+    var w = CC.WEAPONS[wkey];
+    var out = [];
+    var self = this;
+    function inCone(x, z) {
+      if (w.melee === 'slam') return true;
+      return Math.abs(CC.angleDiff(facing, Math.atan2(x - u.x, z - u.z))) <= w.sweep;
+    }
+    for (var i = 0; i < this.units.length; i++) {
+      var e = this.units[i];
+      if (!e.alive || e === u || e.team === u.team) continue;
+      if (w.melee === 'stab' && !this.hostile(u.team, e.team)) continue;
+      var d = CC.dist(u.x, u.z, e.x, e.z);
+      if (d - e.radius > w.range) continue;
+      // big targets: aim at the nearest part of them, not their middle
+      var nx = e.x, nz = e.z;
+      if (d > 1e-6 && e.radius > 1) { nx = e.x - (e.x - u.x) / d * e.radius * 0.8; nz = e.z - (e.z - u.z) / d * e.radius * 0.8; }
+      if (d > u.radius && !inCone(nx, nz)) continue;
+      out.push(e);
+    }
+    this.teams.forEach(function (t) {
+      if (t.id === u.team || !t.alive || t.hq.hp <= 0) return;
+      if (w.melee === 'stab' && !self.hostile(u.team, t.id)) return;
+      var hq = t.hq;
+      if (CC.pointBoxDist(u.x, u.z, hq) > w.range) return;
+      var px = CC.clamp(u.x, hq.x - hq.w / 2, hq.x + hq.w / 2), pz = CC.clamp(u.z, hq.z - hq.d / 2, hq.z + hq.d / 2);
+      if (!inCone(px, pz)) return;
+      out.push(hq);
+    });
+    if (w.melee === 'stab' && out.length > 1) {
+      // the one closest in front
+      out.sort(function (a, b) { return self.targetDist(u, a) - self.targetDist(u, b); });
+      out.length = 1;
+    }
+    return out;
+  };
+
+  /** Hit everything a melee strike finds, now. A slam throws units back. */
+  World.prototype.strike = function (u, wkey, facing) {
+    var w = CC.WEAPONS[wkey];
+    var hits = this.meleeVictims(u, wkey, facing);
+    var dmg = w.dmg * (u.dmgMult || 1);
+    for (var i = 0; i < hits.length; i++) {
+      var h = hits[i];
+      if (h.kind === 'hq') { this.damageHq(this.teams[h.team], dmg, u.team, wkey); continue; }
+      this.damageUnit(h, dmg, u.team, wkey);
+      if (w.knock && h.alive && !h.static && h.type !== 'boss') {
+        var d = CC.dist(u.x, u.z, h.x, h.z) || 1;
+        h.x += (h.x - u.x) / d * w.knock;
+        h.z += (h.z - u.z) / d * w.knock;
+        this.resolveSolids(h);
+      }
+    }
+    u.swingT = 0.25;
+    this.emit('melee', {
+      kind: w.melee, weapon: wkey, unit: u.id, team: u.team, x: u.x, z: u.z, facing: facing,
+      r: w.range, sweep: w.sweep || 0, hits: hits.length
+    });
+    return hits;
+  };
+
+  /**
+   * Swing a melee weapon toward a point. A slam winds up first (see updateCombat), the rest hit at once.
+   * Like ammo, a melee weapon from an armory crate breaks after its swings.
+   */
+  World.prototype.swing = function (u, tx, tz) {
+    var w = CC.WEAPONS[u.weapon];
+    var dx = tx - u.x, dz = tz - u.z;
+    if (dx * dx + dz * dz > 0.0025) u.facing = Math.atan2(dx, dz);
+    u.aimAt = u.facing;
+    var wkey = u.weapon;
+    if (w.melee === 'slam') {
+      u.slam = { t: w.windup, weapon: wkey };
+      this.emit('slamWindup', { unit: u.id, team: u.team, x: u.x, z: u.z, r: w.range, t: w.windup });
+    } else this.strike(u, wkey, u.facing);
+    u.cooldown = w.cd;
+    u.aimHold = w.cd - 0.5;
+    if (w.ammo) {
+      u.ammo--;
+      if (u.ammo <= 0 && !u.slam) { u.weapon = u.baseWeapon; u.ammo = 0; this.emit('outOfAmmo', { unit: u.id, team: u.team, broke: true }); }
+    }
+    return null;
+  };
+
+  /** F key: stab with your knife. */
+  World.prototype.playerStab = function () {
+    var u = this.playerUnit();
+    if (!u) return false;
+    this.input.stab = true;
+    return true;
+  };
+
+  /** The nearest enemy unit within knife reach, in any direction (the AI turns to stab it). */
+  World.prototype.knifeTarget = function (u) {
+    var reach = CC.WEAPONS.knife.range, best = null, bestD = Infinity;
+    for (var i = 0; i < this.units.length; i++) {
+      var e = this.units[i];
+      if (!e.alive || !this.hostile(u.team, e.team)) continue;
+      var d = CC.dist(u.x, u.z, e.x, e.z) - e.radius;
+      if (d <= reach && d < bestD) { best = e; bestD = d; }
+    }
+    return best;
+  };
+
+  /** Knife stab in the direction the unit faces; returns what it hit. */
+  World.prototype.stab = function (u) {
+    if (!u.alive || !u.knife || u.knifeCd > 0 || u.carrying || u.slam) return null;
+    u.knifeCd = CC.WEAPONS.knife.cd;
+    // a stab takes a moment, so the gun waits a little too
+    u.cooldown = Math.max(u.cooldown, 0.25);
+    return this.strike(u, 'knife', u.facing);
+  };
+
   /** Spread multiplier for a unit's aim: AI teams aim better or worse with the difficulty. */
   World.prototype.aimSpread = function (u) {
     return this.teamOf(u.team).isPlayer ? 1 : this.difficulty.aim;
@@ -756,14 +887,37 @@
   World.prototype.updateCombat = function (u, dt) {
     if (u.cooldown > 0) u.cooldown -= dt;
     if (u.flash > 0) u.flash -= dt;
+    if (u.knifeCd > 0) u.knifeCd -= dt;
+    if (u.swingT > 0) u.swingT -= dt;
+    if (u.slam) {
+      // the slam hammer comes down after its wind-up
+      u.slam.t -= dt;
+      if (u.slam.t <= 0) {
+        var sw = u.slam.weapon;
+        u.slam = null;
+        this.strike(u, sw, u.facing);
+        if (CC.WEAPONS[u.weapon].ammo && u.ammo <= 0) { u.weapon = u.baseWeapon; u.ammo = 0; this.emit('outOfAmmo', { unit: u.id, team: u.team, broke: true }); }
+      }
+      return;
+    }
     if (this.isPlayerControlled(u)) {
       var aimDx = this.input.aimX - u.x, aimDz = this.input.aimZ - u.z;
       if (aimDx * aimDx + aimDz * aimDz > 0.04) u.facing = Math.atan2(aimDx, aimDz);
+      if (this.input.stab) { this.input.stab = false; this.stab(u); }
       if (this.input.fire && !u.carrying && u.cooldown <= 0) this.fireAt(u, this.input.aimX, this.input.aimZ);
       return;
     }
     if (u.carrying) { u.target = null; return; }
     var w = CC.WEAPONS[u.weapon];
+    // anything hostile right next to an infantry unit gets the knife (never an ally: a stab only finds enemies)
+    if (u.knife && u.knifeCd <= 0 && !w.melee) {
+      var close = this.knifeTarget(u);
+      if (close) {
+        u.facing = Math.atan2(close.x - u.x, close.z - u.z);
+        this.stab(u);
+        return;
+      }
+    }
     u.scanT -= dt;
     if (u.scanT <= 0 || !this.targetAlive(u.target)) {
       u.scanT = 0.2 + this.rng.next() * 0.1;

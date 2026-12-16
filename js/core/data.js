@@ -68,10 +68,20 @@
     droneGun: { name: 'Drone Zapper', dmg: 6, cd: 0.6, range: 11, speed: 30, splash: 0, spread: 0.09, vs: { light: 1, heavy: 0.7, structure: 0.6 } },
     // special guns from armory crates
     sniper: { name: 'Long Rifle', dmg: 55, cd: 1.7, range: 26, speed: 75, splash: 0, spread: 0.004, ammo: 8, vs: { light: 1.3, heavy: 0.7, structure: 0.3 } },
-    scatter: { name: 'Scattergun', dmg: 7, cd: 0.85, range: 8.5, speed: 30, splash: 0, spread: 0.2, pellets: 7, ammo: 14, vs: { light: 1.2, heavy: 1, structure: 0.5 } }
+    scatter: { name: 'Scattergun', dmg: 7, cd: 0.85, range: 8.5, speed: 30, splash: 0, spread: 0.2, pellets: 7, ammo: 14, vs: { light: 1.2, heavy: 1, structure: 0.5 } },
+    /*
+     * Melee: range is the reach past the edge of the target. 'stab' hits the one enemy in front,
+     * 'sweep' hits everyone in a cone in front (sweep = half-angle), 'slam' winds up and then hits
+     * everyone in a circle around the wielder and throws them back. Sweeps and slams hit allies in Boss Raid.
+     * ammo on a melee weapon is how many swings it lasts before it breaks.
+     */
+    sword: { name: 'Sword', dmg: 34, cd: 0.6, range: 2.4, speed: 1, splash: 0, spread: 0, melee: 'sweep', sweep: 0.9, ammo: 30, vs: { light: 1.15, heavy: 0.85, structure: 0.35 } },
+    hammer: { name: 'Slam Hammer', dmg: 58, cd: 1.5, range: 3.2, speed: 1, splash: 0, spread: 0, melee: 'slam', windup: 0.4, knock: 2.4, ammo: 14, vs: { light: 1, heavy: 1.15, structure: 0.9 } },
+    // every infantry unit also carries a knife: F to stab (the AI stabs whatever comes close)
+    knife: { name: 'Knife', dmg: 40, cd: 0.7, range: 1.1, speed: 1, splash: 0, spread: 0, melee: 'stab', sweep: 1.0, vs: { light: 1, heavy: 0.7, structure: 0.15 } }
   };
 
-  CC.ARMORY_GUNS = ['sniper', 'scatter'];
+  CC.ARMORY_GUNS = ['sniper', 'scatter', 'sword', 'hammer'];
 
   /** Damage multiplier of a weapon against an armor class. */
   CC.damageMult = function (weapon, armor) {
@@ -82,7 +92,7 @@
   /** Rough damage per second of a weapon against an armor class (used by the AI to size up fights). */
   CC.dps = function (weapon, armor) {
     var w = CC.WEAPONS[weapon];
-    return w.dmg * (w.pellets ? w.pellets * 0.6 : 1) / w.cd * CC.damageMult(weapon, armor) * (w.splash ? 1.25 : 1);
+    return w.dmg * (w.pellets ? w.pellets * 0.6 : 1) / w.cd * CC.damageMult(weapon, armor) * (w.splash || w.melee === 'slam' || w.melee === 'sweep' ? 1.25 : 1);
   };
 
   /** Unit types. canCarry = can pick up crates. static = never moves. */
