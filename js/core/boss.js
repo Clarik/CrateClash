@@ -28,7 +28,7 @@
     for (var r = 0; r < 12; r += 1.5) {
       for (var a = 0; a < 8; a++) {
         var x = Math.cos(a * Math.PI / 4) * r, z = Math.sin(a * Math.PI / 4) * r;
-        if (!world.grid.isBlocked(x, z)) return { x: x, z: z };
+        if (!Boss.grids(world)[0].isBlocked(x, z)) return { x: x, z: z };
       }
     }
     return best;
@@ -277,7 +277,67 @@
     }
   };
 
-  /** The boss walks in a straight line over anything in its way, and stops while winding up a stomp. */
+  /**
+   * The boss is too big for the paths units use, so it plans on its own grids, kept clear of walls,
+   * rocks, trees and bases by its own size. It is tall enough to wade water, slowly.
+   * The tighter grids are fallbacks for a pass it can only just squeeze through.
+   */
+  Boss.WADE = 0.6;
+  Boss.grids = function (world) {
+    if (!world.bossGrids) {
+      var solids = world.solids.filter(function (b) { return b.kind !== 'water'; });
+      var r = CC.UNIT_TYPES.boss.radius;
+      world.bossSolids = solids;
+      world.bossGrids = [r, r * 0.75, r * 0.5].map(function (inf) { return new CC.Grid(CC.WORLD.size, 1, solids, inf); });
+    }
+    return world.bossGrids;
+  };
+
+  Boss.findPath = function (world, u, gx, gz) {
+    var gs = Boss.grids(world);
+    for (var i = 0; i < gs.length; i++) {
+      var p = gs[i].findPath(u.x, u.z, gx, gz);
+      if (p && p.length) return p;
+    }
+    return null;
+  };
+
+  /** Push the boss out of anything solid it may have clipped (water does not stop it). */
+  Boss.resolve = function (world, u) {
+    var solids = world.bossSolids || (Boss.grids(world), world.bossSolids);
+    for (var i = 0; i < solids.length; i++) {
+      var b = solids[i];
+      var cx = CC.clamp(u.x, b.x - b.w / 2, b.x + b.w / 2);
+      var cz = CC.clamp(u.z, b.z - b.d / 2, b.z + b.d / 2);
+      var dx = u.x - cx, dz = u.z - cz;
+      var d2 = dx * dx + dz * dz;
+      if (d2 >= u.radius * u.radius) continue;
+      if (d2 > 1e-8) {
+        var d = Math.sqrt(d2);
+        u.x = cx + dx / d * u.radius;
+        u.z = cz + dz / d * u.radius;
+      } else {
+        var ex = b.w / 2 - Math.abs(u.x - b.x), ez = b.d / 2 - Math.abs(u.z - b.z);
+        if (ex < ez) u.x = b.x + Math.sign(u.x - b.x || 1) * (b.w / 2 + u.radius);
+        else u.z = b.z + Math.sign(u.z - b.z || 1) * (b.d / 2 + u.radius);
+      }
+    }
+    var lim = CC.WORLD.half - u.radius - 0.5;
+    u.x = CC.clamp(u.x, -lim, lim); u.z = CC.clamp(u.z, -lim, lim);
+  };
+
+  Boss.inWater = function (world, x, z) {
+    for (var i = 0; i < world.obstacles.length; i++) {
+      var b = world.obstacles[i];
+      if (b.kind === 'water' && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) return true;
+    }
+    return false;
+  };
+
+  /**
+   * The boss walks around walls to its target base along a planned path, and stops while winding up a stomp.
+   * It plans again when its target changes, every few seconds, and when it stops making headway.
+   */
   Boss.move = function (world, u, dt) {
     var b = world.bossBrain;
     var tx = 0, tz = 0;
@@ -285,17 +345,34 @@
     if (t && t.alive && !b.windup) {
       var d = CC.dist(u.x, u.z, t.hq.x, t.hq.z);
       if (d > 9) {
-        var spd = u.speed * Boss.tempo(b).speed;
-        tx = (t.hq.x - u.x) / d * spd; tz = (t.hq.z - u.z) / d * spd;
-      }
-      u.facing += CC.angleDiff(u.facing, Math.atan2(t.hq.x - u.x, t.hq.z - u.z)) * Math.min(1, dt * 3);
+        b.pathT = (b.pathT || 0) - dt;
+        b.stuckT = (b.stuckT || 0) + dt;
+        if (b.stuckT > 2) {
+          // less than a couple of steps in two seconds: plan again
+          if (b.lastPos && CC.dist(u.x, u.z, b.lastPos.x, b.lastPos.z) < 1) b.pathT = 0;
+          b.lastPos = { x: u.x, z: u.z };
+          b.stuckT = 0;
+        }
+        if (!b.path || b.pathFor !== t.id || b.pathT <= 0) {
+          b.path = Boss.findPath(world, u, t.hq.x, t.hq.z) || [{ x: t.hq.x, z: t.hq.z }];
+          b.pathFor = t.id;
+          b.pathT = 3;
+        }
+        while (b.path.length > 1 && CC.dist(u.x, u.z, b.path[0].x, b.path[0].z) < 1.2) b.path.shift();
+        var wp = b.path[0];
+        var wd = CC.dist(u.x, u.z, wp.x, wp.z);
+        if (wd > 0.05) {
+          var spd = u.speed * Boss.tempo(b).speed * (Boss.inWater(world, u.x, u.z) ? Boss.WADE : 1);
+          tx = (wp.x - u.x) / wd * spd; tz = (wp.z - u.z) / wd * spd;
+          u.facing += CC.angleDiff(u.facing, Math.atan2(tx, tz)) * Math.min(1, dt * 3);
+        }
+      } else u.facing += CC.angleDiff(u.facing, Math.atan2(t.hq.x - u.x, t.hq.z - u.z)) * Math.min(1, dt * 3);
     }
     var k = Math.min(1, dt * 4);
     u.vx += (tx - u.vx) * k;
     u.vz += (tz - u.vz) * k;
     u.x += u.vx * dt; u.z += u.vz * dt;
-    var lim = CC.WORLD.half - u.radius - 0.5;
-    u.x = CC.clamp(u.x, -lim, lim); u.z = CC.clamp(u.z, -lim, lim);
+    Boss.resolve(world, u);
     if (Math.abs(u.vx) + Math.abs(u.vz) > 0.2) u.walk += dt * Math.sqrt(u.vx * u.vx + u.vz * u.vz) * 0.8;
   };
 

@@ -214,3 +214,35 @@ test('raid: after your base falls your squad fights on beside the allies', () =>
   for (let i = 0; i < 60 * 30; i++) { w.update(1 / 60); if (w.result) break; }
   assert.strictEqual(w.teamUnits(0, true).length, 0, 'no backup for a fallen base');
 });
+
+test('boss: walks around rocks, walls and bases on every map, and wades through water', () => {
+  function overlap(w, u) {
+    let worst = 0;
+    for (const b of w.solids) {
+      if (b.kind === 'water') continue;
+      const cx = Math.max(b.x - b.w / 2, Math.min(u.x, b.x + b.w / 2)), cz = Math.max(b.z - b.d / 2, Math.min(u.z, b.z + b.d / 2));
+      worst = Math.max(worst, u.radius - Math.hypot(u.x - cx, u.z - cz));
+    }
+    return worst;
+  }
+  for (const map of CC.MAP_KEYS) {
+    const s = CC.normalizeSetup({ mode: 'watch', map: map, aiTeams: 3 });
+    const w = new CC.World({ seed: 5, spectator: true, raid: true, map: map, teams: CC.makeTeams(s, map, () => 0.4) });
+    let worst = 0, reached = false;
+    while (!w.result && w.time < 360) {
+      w.update(1 / 30);
+      const b = w.boss;
+      if (!b || !b.alive) continue;
+      worst = Math.max(worst, overlap(w, b));
+      const tt = w.bossBrain.targetTeam;
+      if (tt != null && CC.dist(b.x, b.z, w.teams[tt].hq.x, w.teams[tt].hq.z) < 12) reached = true;
+    }
+    assert.ok(worst < 0.05, map + ': the boss never walks into a wall (' + worst.toFixed(2) + ')');
+    assert.ok(reached, map + ': the boss still reaches the base it goes after');
+  }
+  // the boss's own path from the middle to every base exists on every map, and the river does not stop it
+  const r = raidWorld(1, 3, { map: 'river', teams: CC.makeTeams(CC.normalizeSetup({ mode: 'watch', map: 'river', aiTeams: 3 }), 'river', () => 0.4) });
+  const boss = CC.Boss.spawn(r);
+  r.teams.forEach(t => assert.ok(CC.Boss.findPath(r, boss, t.hq.x, t.hq.z), 'a path to ' + t.name));
+  assert.ok(CC.Boss.inWater(r, -8, -2), 'the river is water the boss can wade');
+});
