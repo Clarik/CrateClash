@@ -55,20 +55,20 @@
    * Guns shred light infantry, rockets and cannons crack heavy armor, grenades and rockets break buildings.
    */
   CC.WEAPONS = {
-    blaster: { name: 'Blaster', dmg: 7, cd: 0.45, range: 15, speed: 34, splash: 0, spread: 0.07, vs: { light: 1, heavy: 0.6, structure: 0.4 } },
+    blaster: { name: 'Blaster', dmg: 7, cd: 0.45, range: 15, speed: 21, splash: 0, spread: 0.07, vs: { light: 1, heavy: 0.6, structure: 0.4 } },
     grenade: { name: 'Grenades', dmg: 30, cd: 1.4, range: 13, speed: 13, splash: 3, spread: 0.02, arc: true, vs: { light: 1, heavy: 0.8, structure: 1.25 } },
-    minigun: { name: 'Minigun', dmg: 4, cd: 0.1, range: 14, speed: 40, splash: 0, spread: 0.1, vs: { light: 1.3, heavy: 0.6, structure: 0.3 } },
-    rocket: { name: 'Rocket Launcher', dmg: 50, cd: 0.9, range: 18, speed: 22, splash: 2.6, spread: 0.02, ammo: 10, vs: { light: 0.6, heavy: 1.6, structure: 1.2 } },
-    turretGun: { name: 'Turret Gun', dmg: 12, cd: 0.4, range: 20, speed: 40, splash: 0, spread: 0.03, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
-    hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 38, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
-    cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 26, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.2 } },
+    minigun: { name: 'Minigun', dmg: 4, cd: 0.1, range: 14, speed: 24, splash: 0, spread: 0.1, vs: { light: 1.3, heavy: 0.6, structure: 0.3 } },
+    rocket: { name: 'Rocket Launcher', dmg: 50, cd: 0.9, range: 18, speed: 17, splash: 2.6, spread: 0.02, ammo: 10, vs: { light: 0.6, heavy: 1.6, structure: 1.2 } },
+    turretGun: { name: 'Turret Gun', dmg: 12, cd: 0.4, range: 20, speed: 25, splash: 0, spread: 0.03, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
+    hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 23, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
+    cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 19, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.2 } },
     // the raid boss's guns
     bossCannon: { name: 'Titan Mortar', dmg: 70, cd: 1.6, range: 24, speed: 15, splash: 3.5, spread: 0.05, arc: true, vs: { light: 1, heavy: 0.9, structure: 1.4 } },
     bossRocket: { name: 'Titan Rockets', dmg: 40, cd: 9, range: 26, speed: 18, splash: 2.2, spread: 0.08, vs: { light: 1, heavy: 1, structure: 1.2 } },
-    droneGun: { name: 'Drone Zapper', dmg: 6, cd: 0.6, range: 11, speed: 30, splash: 0, spread: 0.09, vs: { light: 1, heavy: 0.7, structure: 0.6 } },
+    droneGun: { name: 'Drone Zapper', dmg: 6, cd: 0.6, range: 11, speed: 20, splash: 0, spread: 0.09, vs: { light: 1, heavy: 0.7, structure: 0.6 } },
     // special guns from armory crates
-    sniper: { name: 'Long Rifle', dmg: 55, cd: 1.7, range: 26, speed: 75, splash: 0, spread: 0.004, ammo: 8, vs: { light: 1.3, heavy: 0.7, structure: 0.3 } },
-    scatter: { name: 'Scattergun', dmg: 7, cd: 0.85, range: 8.5, speed: 30, splash: 0, spread: 0.2, pellets: 7, ammo: 14, vs: { light: 1.2, heavy: 1, structure: 0.5 } },
+    sniper: { name: 'Long Rifle', dmg: 55, cd: 1.7, range: 26, speed: 55, splash: 0, spread: 0.004, ammo: 8, vs: { light: 1.3, heavy: 0.7, structure: 0.3 } },
+    scatter: { name: 'Scattergun', dmg: 7, cd: 0.85, range: 8.5, speed: 24, splash: 0, spread: 0.2, pellets: 7, ammo: 14, vs: { light: 1.2, heavy: 1, structure: 0.5 } },
     /*
      * Melee: range is the reach past the edge of the target. 'stab' hits the one enemy in front,
      * 'sweep' hits everyone in a cone in front (sweep = half-angle), 'slam' winds up and then hits
@@ -128,12 +128,13 @@
   /**
    * Difficulty for the AI teams. aim = spread multiplier, think = seconds between unit decisions,
    * attackEdge = how much stronger than the defenders an AI wave wants to be before it attacks,
-   * steal = chance an AI gatherer raids an enemy pad when it has no free crate.
+   * steal = chance an AI gatherer raids an enemy pad when it has no free crate,
+   * lead = how much of a moving target's motion the AI aims ahead for (1 = perfect, so a strafe never helps).
    */
   CC.DIFFICULTY = {
-    easy: { name: 'Easy', aim: 2.2, think: 0.5, attackEdge: 2, steal: 0.1, focus: false, firstAttack: 150 },
-    normal: { name: 'Normal', aim: 1, think: 0.25, attackEdge: 1.5, steal: 0.3, focus: true, firstAttack: 100 },
-    hard: { name: 'Hard', aim: 0.6, think: 0.15, attackEdge: 1.2, steal: 0.5, focus: true, firstAttack: 70 }
+    easy: { name: 'Easy', aim: 2.2, think: 0.5, attackEdge: 2, steal: 0.1, focus: false, firstAttack: 150, lead: 0.45 },
+    normal: { name: 'Normal', aim: 1, think: 0.25, attackEdge: 1.5, steal: 0.3, focus: true, firstAttack: 100, lead: 0.75 },
+    hard: { name: 'Hard', aim: 0.6, think: 0.15, attackEdge: 1.2, steal: 0.5, focus: true, firstAttack: 70, lead: 0.9 }
   };
 
   CC.ORDERS = ['follow', 'defend', 'attack', 'gather'];

@@ -94,6 +94,10 @@
       big: new THREE.SphereGeometry(0.2, 10, 8),
       rocket: new THREE.CylinderGeometry(0.09, 0.09, 0.55, 8).rotateX(Math.PI / 2),
       tracer: new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6).rotateX(Math.PI / 2),
+      // bullets are drawn as glowing bolts stretched along their flight, so you can see where they go
+      bolt: new THREE.CylinderGeometry(0.08, 0.08, 0.9, 6).rotateX(Math.PI / 2),
+      boltThin: new THREE.CylinderGeometry(0.06, 0.06, 0.7, 6).rotateX(Math.PI / 2),
+      glow: new THREE.SphereGeometry(0.28, 8, 6),
       pellet: new THREE.SphereGeometry(0.06, 5, 4)
     };
     this.fxGeo = {
@@ -273,10 +277,10 @@
       var o = self.shotObjs.get(p.id);
       if (!o) { o = self.makeShot(p, world.teamOf(p.team)); self.shotObjs.set(p.id, o); self.scene.add(o); }
       o.position.set(p.x, p.y, p.z);
-      if (p.weapon === 'rocket' || p.weapon === 'sniper' || p.weapon === 'bossRocket') o.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
+      if (o.userData.aimed) o.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
     });
     this.shotObjs.forEach(function (o, id) {
-      if (!seenS[id]) { self.scene.remove(o); if (o.material) o.material.dispose(); self.shotObjs.delete(id); }
+      if (!seenS[id]) { self.scene.remove(o); if (o.material) o.material.dispose(); if (o.children[0]) o.children[0].material.dispose(); self.shotObjs.delete(id); }
     });
 
     // bases
@@ -359,17 +363,25 @@
     var g = this.shotGeo, geo, color;
     var light = new THREE.Color(team.color).lerp(new THREE.Color(0xffffff), 0.45);
     switch (p.weapon) {
-      case 'minigun': geo = g.tiny; color = light; break;
+      case 'minigun': geo = g.boltThin; color = light; break;
+      case 'blaster': case 'turretGun': case 'hqGun': geo = g.bolt; color = light; break;
       case 'grenade': geo = g.big; color = new THREE.Color(0x3e5530); break;
       case 'cannon': geo = g.big; color = new THREE.Color(0x2b2f36); break;
       case 'rocket': case 'bossRocket': geo = g.rocket; color = new THREE.Color(0xd94b3b); break;
       case 'bossCannon': geo = g.big; color = new THREE.Color(0x1d1f24); break;
-      case 'droneGun': geo = g.small; color = new THREE.Color(0xff9a5c); break;
+      case 'droneGun': geo = g.bolt; color = new THREE.Color(0xff9a5c); break;
       case 'sniper': geo = g.tracer; color = new THREE.Color(0xfff6c2); break;
       case 'scatter': geo = g.pellet; color = new THREE.Color(0xffe08a); break;
       default: geo = g.small; color = light;
     }
     var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: color }));
+    mesh.userData.aimed = geo === g.bolt || geo === g.boltThin || geo === g.rocket || geo === g.tracer;
+    if (geo === g.bolt || geo === g.boltThin || geo === g.small || geo === g.rocket) {
+      // a soft halo so shots stand out against the ground
+      var halo = new THREE.Mesh(g.glow, new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+      if (geo === g.boltThin) halo.scale.setScalar(0.7);
+      mesh.add(halo);
+    }
     return mesh;
   };
 

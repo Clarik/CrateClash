@@ -856,6 +856,12 @@
     return this.teamOf(u.team).isPlayer ? 1 : this.difficulty.aim;
   };
 
+  /** Share of a target's motion the unit aims ahead for: the player's squad aims like Normal AI. */
+  World.prototype.leadFor = function (u) {
+    var d = this.teamOf(u.team).isPlayer ? CC.DIFFICULTY.normal : this.difficulty;
+    return d.lead == null ? 0.45 : d.lead;
+  };
+
   /** Every HQ has a small gun on its roof that shoots the nearest enemy in range. */
   World.prototype.updateHqGun = function (team, dt) {
     var hq = team.hq;
@@ -929,8 +935,8 @@
     var want = Math.atan2(t.x - u.x, t.z - u.z);
     u.facing += CC.angleDiff(u.facing, want) * Math.min(1, dt * 14);
     if (u.cooldown <= 0) {
-      // lead moving targets a little
-      var lead = t.kind === 'hq' ? 0 : Math.min(0.6, CC.dist(u.x, u.z, t.x, t.z) / w.speed);
+      // lead moving targets only part of the way, so a unit that keeps moving or changes direction can dodge
+      var lead = t.kind === 'hq' ? 0 : Math.min(0.6, CC.dist(u.x, u.z, t.x, t.z) / w.speed) * this.leadFor(u);
       var tx = t.x + (t.vx || 0) * lead, tz = t.z + (t.vz || 0) * lead;
       if (t.kind === 'hq') {
         // aim at the nearest face of the building
@@ -1075,7 +1081,7 @@
           if (!u.alive || u.team === p.team) continue;
           var ug = CC.heightAt(u.x, u.z);
           if (p.y > ug + u.height + 0.2 || p.y < ug - 0.3) continue;
-          var hr = u.radius + 0.2;
+          var hr = u.radius + 0.1;
           var dx = u.x - p.x, dz = u.z - p.z;
           if (dx * dx + dz * dz > hr * hr) continue;
           if (p.splash > 0) this.explode(p, p.x, p.z);

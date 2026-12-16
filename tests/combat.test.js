@@ -144,3 +144,32 @@ test('Tab cycles through your squad', () => {
   for (let i = 0; i < CC.START_UNITS; i++) seen.add(w.cyclePlayerUnit().id);
   assert.strictEqual(seen.size, CC.START_UNITS);
 });
+
+// Shots are slow enough to see and side-step: an AI trooper 11 units away mostly hits a unit
+// that stands still, but mostly misses one that steps sideways a quarter second after each shot.
+function dodgeRate(mode) {
+  let shots = 0, hits = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    const w = new CC.World({ seed, noAI: true, startUnits: 0, startCrates: 0, homeCrates: 0, map: 'snow' });
+    w.crateTimer = 1e9;
+    const me = w.spawnUnit(0, 'trooper', 0, 2); w.takeControl(me);
+    const sh = w.spawnUnit(1, 'trooper', 0, -9);
+    const orig = w.damageUnit.bind(w);
+    w.damageUnit = function (u, a, b, c) { if (u === me) { hits++; return; } return orig(u, a, b, c); };
+    let t = 0, stepAt = Infinity, stepEnd = -1, dir = 1;
+    for (let i = 0; i < 60 * 15; i++) {
+      for (const e of w.drainEvents()) if (e.type === 'shot' && e.unit === sh.id) { shots++; if (mode === 'step' && stepAt === Infinity && t > stepEnd) stepAt = t + 0.25; }
+      if (t >= stepAt) { dir = me.x > 0 ? -1 : 1; stepAt = Infinity; stepEnd = t + 0.45; }
+      w.setInput({ moveX: t < stepEnd ? dir : 0, moveZ: 0, aimX: 0, aimZ: -20, fire: false });
+      w.update(1 / 60); t += 1 / 60;
+      sh.hp = sh.maxHp; me.hp = me.maxHp; sh.x = 0; sh.z = -9;
+    }
+  }
+  return hits / shots;
+}
+
+test('AI shots can be dodged by stepping aside after seeing them', () => {
+  const still = dodgeRate('still'), step = dodgeRate('step');
+  assert.ok(still > 0.6, 'standing still gets hit (' + still.toFixed(2) + ')');
+  assert.ok(step < 0.45, 'side-stepping mostly dodges (' + step.toFixed(2) + ')');
+});
