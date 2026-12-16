@@ -70,6 +70,9 @@
     else if (b.adapt === 'dig in') e *= 1.3;
     else if (b.adapt === 'rebuild') e *= 1.15;
     if (world.overtime) e *= 0.7;
+    // a long quiet spell makes a team less picky, so a crowded match doesn't stall with everyone waiting
+    var quiet = world.time - Math.max(b.lastAttackEnd, 0) - 150;
+    if (quiet > 0 && b.adapt !== 'dig in') e *= Math.max(0.65, 1 - quiet / 400);
     return e;
   }
 
@@ -130,6 +133,11 @@
     return Math.sqrt(Math.max(0, u.hp) * dps);
   };
   var HQ_GUN_POWER = 40;
+  var TROOPER_POWER = null;
+  function trooperPower() {
+    if (!TROOPER_POWER) { var t = CC.UNIT_TYPES.trooper; TROOPER_POWER = AI.power({ hp: t.hp, weapon: t.weapon }); }
+    return TROOPER_POWER;
+  }
 
   /** Total strength of a team's units within r of (x, z); turrets count, and so does a standing base gun in reach. */
   AI.powerNear = function (world, teamId, x, z, r) {
@@ -380,7 +388,10 @@
     if (b.mode === 'build') {
       var firstAttack = (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) * (b.style.first || 1) * (duel ? 1.8 : 1);
       var minWave = b.style.minWave + (duel ? 1 : 0) - (b.adapt === 'press' ? 1 : 0);
-      if (world.time < firstAttack || mobile.length < minWave) return;
+      // a tank counts for several troopers, so an army of a few big units can still go
+      var waveSize = 0;
+      mobile.forEach(function (u) { waveSize += Math.max(1, AI.power(u) / trooperPower()); });
+      if (world.time < firstAttack || waveSize < minWave) return;
       if (world.time - b.lastAttackEnd < 12) return; // regroup a moment after a wave
       var target = AI.chooseAttackTeam(world, team, s);
       if (target == null) return;

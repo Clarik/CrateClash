@@ -336,8 +336,10 @@
   World.prototype.updateCrates = function (dt) {
     this.crateTimer -= dt;
     if (this.crateTimer <= 0) {
-      this.crateTimer = CC.CRATE_INTERVAL;
-      if (this.freeCrateCount() < CC.MAX_FREE_CRATES) this.spawnCrate();
+      // four teams share the field: crates come a little faster and more may lie around
+      var share = Math.max(1, this.teams.length / 3);
+      this.crateTimer = CC.CRATE_INTERVAL / share;
+      if (this.freeCrateCount() < Math.round(CC.MAX_FREE_CRATES * share)) this.spawnCrate();
     }
     for (var i = 0; i < this.crates.length; i++) {
       var c = this.crates[i];
