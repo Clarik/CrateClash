@@ -58,7 +58,7 @@
         threatPower: 0,
         sized: null,
         lastAttackEnd: -99,
-        stealChance: CC.clamp(world.difficulty.steal * style.steal, 0, 0.9)
+        stealChance: world.raid ? 0 : CC.clamp(world.difficulty.steal * style.steal, 0, 0.9)
       };
     });
   };
@@ -102,7 +102,7 @@
       var next = STYLES[options[Math.floor(world.rng.next() * options.length)]];
       b.style = next;
       team.strategy = next.key;
-      b.stealChance = CC.clamp(world.difficulty.steal * next.steal, 0, 0.9);
+      b.stealChance = world.raid ? 0 : CC.clamp(world.difficulty.steal * next.steal, 0, 0.9);
       b.failedWaves = 0;
       world.emit('strategy', { team: team.id, strategy: next.key });
     }
@@ -117,7 +117,7 @@
     var best = null, bestD = r;
     for (var i = 0; i < world.units.length; i++) {
       var e = world.units[i];
-      if (!e.alive || e.team === team) continue;
+      if (!e.alive || !world.hostile(team, e.team)) continue;
       var d = CC.dist(x, z, e.x, e.z);
       if (d <= bestD) { bestD = d; best = e; }
     }
@@ -156,7 +156,7 @@
     var sum = 0;
     for (var i = 0; i < world.units.length; i++) {
       var u = world.units[i];
-      if (u.alive && u.team !== teamId && CC.dist(u.x, u.z, x, z) <= r) sum += AI.power(u);
+      if (u.alive && world.hostile(teamId, u.team) && CC.dist(u.x, u.z, x, z) <= r) sum += AI.power(u);
     }
     return sum;
   };
@@ -168,12 +168,12 @@
     world.teamUnits(team.id, true).forEach(function (u) { s.own += AI.power(u); });
     for (var i = 0; i < world.units.length; i++) {
       var e = world.units[i];
-      if (!e.alive || e.team === team.id) continue;
+      if (!e.alive || !world.hostile(team.id, e.team)) continue;
       if (CC.dist(e.x, e.z, hq.x, hq.z) < 18 || CC.dist(e.x, e.z, pad.x, pad.z) < 14) { s.threat += AI.power(e); s.threatUnits++; }
       s.enemyArmor[e.armor] += AI.power(e);
     }
     world.teams.forEach(function (t) {
-      if (t.id === team.id || !t.alive) return;
+      if (!world.hostile(team.id, t.id) || !t.alive) return;
       var army = 0;
       world.teamUnits(t.id, true).forEach(function (u) { army += AI.power(u); });
       s.enemies.push({
@@ -195,6 +195,7 @@
    * A damaged base, a nearby base and a base whose army is away fighting elsewhere all look better.
    */
   AI.chooseAttackTeam = function (world, team, sized) {
+    if (world.raid) return world.boss && world.boss.alive ? CC.BOSS_TEAM : null;
     var s = sized || AI.sizeUp(world, team);
     var b = team.brain || { style: STYLES.balanced };
     var best = null, bestScore = Infinity;
@@ -222,7 +223,7 @@
   AI.rallyPoint = function (team, world) {
     var p = { x: team.pad.x + team.dir.x * 7, z: team.pad.z + team.dir.z * 7 };
     var b = team.brain;
-    if (world && b && b.style.flank && b.attackTeam != null) {
+    if (world && b && b.style.flank && b.attackTeam != null && !world.raid) {
       var t = world.teams[b.attackTeam].hq;
       var dx = t.x - p.x, dz = t.z - p.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
       // a point to one side of the straight line, about a third of the way there
@@ -323,7 +324,7 @@
     if (!ai) {
       // your squadmates follow your order
       var order = team.squadOrder;
-      if (b.attackTeam == null || !world.teams[b.attackTeam].alive) b.attackTeam = AI.chooseAttackTeam(world, team, s);
+      if (b.attackTeam == null || !attackAlive(world, b.attackTeam)) b.attackTeam = AI.chooseAttackTeam(world, team, s);
       others.forEach(function (u) {
         if (u.carrying) { u.role = 'gather'; return; }
         // gatherers drop what they are doing to fight off raiders at home
@@ -378,8 +379,62 @@
     });
   };
 
+  /** Is the side a wave is aimed at still there? (In Boss Raid that is the boss.) */
+  function attackAlive(world, id) {
+    if (id === CC.BOSS_TEAM) return !!(world.boss && world.boss.alive);
+    return world.teams[id].alive;
+  }
+
+  /**
+   * Boss Raid: build up until the boss shows, then go at it once the squad is a real fighting force,
+   * or at once when it comes for our base. Pull back to rebuild when the squad is nearly gone.
+   */
+  AI.raidStrategy = function (world, team, mobile, s) {
+    var b = team.brain;
+    var boss = world.boss;
+    var bossAlive = !!(boss && boss.alive);
+    if (b.mode === 'build') {
+      if (!bossAlive) return;
+      var waveSize = 0;
+      mobile.forEach(function (u) { waveSize += Math.max(1, AI.power(u) / trooperPower()); });
+      var near = CC.dist(boss.x, boss.z, team.hq.x, team.hq.z) < 30;
+      var minWave = Math.max(3, b.style.minWave - 1);
+      if (world.time - b.lastAttackEnd < 10 && !near) return;
+      if (waveSize >= minWave || near || mobile.length >= CC.MOBILE_CAP - 1) {
+        b.mode = 'attack';
+        b.wave = near ? 'go' : 'rally';
+        b.rallyT = 0;
+        b.attackTeam = CC.BOSS_TEAM;
+        world.emit('attackStart', { team: team.id, target: CC.BOSS_TEAM });
+      }
+      return;
+    }
+    b.rallyT += THINK;
+    b.attackTeam = CC.BOSS_TEAM;
+    var attackers = mobile.filter(function (u) { return u.role === 'attack'; });
+    if (b.wave === 'rally') {
+      var rp = AI.rallyPoint(team, world);
+      var ready = attackers.filter(function (u) { return CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
+      if (b.rallyT > 10 || (attackers.length > 0 && ready >= attackers.length * 0.7)) b.wave = 'go';
+    }
+    if (attackers.length) b.waveCenter = centroid(attackers);
+    var homeDefense = AI.powerNear(world, team.id, team.hq.x, team.hq.z, 18);
+    var bossNear = bossAlive && CC.dist(boss.x, boss.z, team.hq.x, team.hq.z) < 30;
+    var callOff = null;
+    if (!bossAlive || mobile.length <= 1) callOff = 'small';
+    // drones raiding home while the boss is far away: deal with them first
+    else if (!bossNear && s.threat > homeDefense * 1.1 && s.threat > 60) callOff = 'home';
+    if (callOff) {
+      b.mode = 'build';
+      b.wave = null;
+      b.lastAttackEnd = world.time;
+      if (callOff !== 'small') world.emit('retreatWave', { team: team.id, reason: callOff });
+    }
+  };
+
   /** Build up, attack, or call an attack off, from the size-up. */
   AI.strategy = function (world, team, mobile, s) {
+    if (world.raid) { AI.raidStrategy(world, team, mobile, s); return; }
     var b = team.brain;
     // one-on-one: the AI has no other team to distract it and gets half the crates, so it waits longer and wants a bigger edge
     var duel = world.teams.length === 2;
@@ -514,6 +569,25 @@
       if (CC.dist(u.x, u.z, u.spot.x, u.spot.z) > 0.6) { world.setMove(u, u.spot.x, u.spot.z, 0.4); return true; }
       u.spot = null;
     }
+    if (world.raid && !u.static) {
+      // an ally is in the way: step sideways for a clear shot
+      if (u.blockedT != null && world.time - u.blockedT < 0.5 && (u.sideT || 0) <= world.time) {
+        u.sideT = world.time + 1.2;
+        var ang = Math.atan2(e.x - u.x, e.z - u.z) + (u.id % 2 ? 1 : -1) * Math.PI / 2;
+        var sx = u.x + Math.sin(ang) * 2.5, sz = u.z + Math.cos(ang) * 2.5;
+        if (world.grid.isBlocked(sx, sz)) { ang += Math.PI; sx = u.x + Math.sin(ang) * 2.5; sz = u.z + Math.cos(ang) * 2.5; }
+        world.setMove(u, sx, sz, 0.3);
+        return true;
+      }
+      if ((u.sideT || 0) > world.time && u.moveTo) return true;
+      // the boss stomps whatever stands close: keep out of reach unless a scattergun needs to be close
+      if (e.type === 'boss' && !w.pellets && d < CC.BOSS.stompRange + u.radius + 0.5) {
+        var aw = Math.atan2(u.x - e.x, u.z - e.z);
+        var keep = Math.min(reach * 0.85, CC.BOSS.stompRange + 3);
+        world.setMove(u, e.x + Math.sin(aw) * keep, e.z + Math.cos(aw) * keep, 0.4);
+        return true;
+      }
+    }
     // kite: outranged enemies never get close
     if (reach > theirReach + 2 && d < theirReach + 0.5 && !w.pellets) {
       var away = Math.atan2(u.x - e.x, u.z - e.z);
@@ -619,6 +693,17 @@
       return true;
     }
     u.dodging = false;
+    // Boss Raid: get clear of a stomp that is winding up
+    if (world.raid && world.boss && world.boss.alive && world.bossBrain && world.bossBrain.windup) {
+      var bo = world.boss, rr = CC.BOSS.stompRange + u.radius + 1;
+      var bd = CC.dist(u.x, u.z, bo.x, bo.z);
+      if (bd < rr) {
+        var ba = Math.atan2(u.x - bo.x, u.z - bo.z);
+        world.setMove(u, bo.x + Math.sin(ba) * (rr + 0.8), bo.z + Math.cos(ba) * (rr + 0.8), 0.3);
+        u.dodging = true;
+        return true;
+      }
+    }
     var team = world.teams[u.team];
     var frac = u.hp / u.maxHp;
     var low = u.type === 'tank' ? 0.25 : 0.3;
@@ -689,6 +774,19 @@
         return;
       }
       case 'attack': {
+        if (b.attackTeam === CC.BOSS_TEAM) {
+          var boss = world.boss;
+          if (!boss || !boss.alive) { u.role = 'defend'; return; }
+          if (b.wave === 'rally' && aiControlled(world, team)) {
+            if (engage(world, u, 8)) return;
+            var rp0 = AI.rallyPoint(team, world);
+            world.setMove(u, rp0.x, rp0.z, 2.5);
+            return;
+          }
+          if (engage(world, u, 12)) return;
+          world.setMove(u, boss.x, boss.z, Math.max(CC.BOSS.stompRange + 1.5, w.range * 0.7));
+          return;
+        }
         var tt = b.attackTeam != null ? world.teams[b.attackTeam] : null;
         if (!tt || !tt.alive) { u.role = 'defend'; u.siege = null; return; }
         var hq = tt.hq;
@@ -745,7 +843,7 @@
     }
     for (var i = 0; i < world.units.length; i++) {
       var u = world.units[i];
-      if (!u.alive || u.static || world.isPlayerControlled(u)) continue;
+      if (!u.alive || u.static || u.team === CC.BOSS_TEAM || world.isPlayerControlled(u)) continue;
       u.aiT -= dt;
       if (u.aiT > 0) continue;
       // AI teams react as fast as the difficulty allows; your squadmates at normal speed

@@ -62,6 +62,10 @@
     turretGun: { name: 'Turret Gun', dmg: 12, cd: 0.4, range: 20, speed: 40, splash: 0, spread: 0.03, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
     hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 38, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
     cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 26, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.2 } },
+    // the raid boss's guns
+    bossCannon: { name: 'Titan Mortar', dmg: 70, cd: 1.6, range: 24, speed: 15, splash: 3.5, spread: 0.05, arc: true, vs: { light: 1, heavy: 0.9, structure: 1.4 } },
+    bossRocket: { name: 'Titan Rockets', dmg: 40, cd: 9, range: 26, speed: 18, splash: 2.2, spread: 0.08, vs: { light: 1, heavy: 1, structure: 1.2 } },
+    droneGun: { name: 'Drone Zapper', dmg: 6, cd: 0.6, range: 11, speed: 30, splash: 0, spread: 0.09, vs: { light: 1, heavy: 0.7, structure: 0.6 } },
     // special guns from armory crates
     sniper: { name: 'Long Rifle', dmg: 55, cd: 1.7, range: 26, speed: 75, splash: 0, spread: 0.004, ammo: 8, vs: { light: 1.3, heavy: 0.7, structure: 0.3 } },
     scatter: { name: 'Scattergun', dmg: 7, cd: 0.85, range: 8.5, speed: 30, splash: 0, spread: 0.2, pellets: 7, ammo: 14, vs: { light: 1.2, heavy: 1, structure: 0.5 } }
@@ -87,8 +91,19 @@
     grenadier: { name: 'Grenadier', hp: 110, speed: 5.5, radius: 0.45, height: 1.8, weapon: 'grenade', canCarry: true, armor: 'light' },
     heavy: { name: 'Heavy', hp: 220, speed: 4.6, radius: 0.6, height: 2.2, weapon: 'minigun', canCarry: true, armor: 'heavy' },
     turret: { name: 'Turret', hp: 300, speed: 0, radius: 0.8, height: 1.8, weapon: 'turretGun', canCarry: false, static: true, armor: 'structure' },
-    tank: { name: 'Tank', hp: 600, speed: 3.6, radius: 1.25, height: 1.8, weapon: 'cannon', canCarry: false, armor: 'heavy' }
+    tank: { name: 'Tank', hp: 600, speed: 3.6, radius: 1.25, height: 1.8, weapon: 'cannon', canCarry: false, armor: 'heavy' },
+    // Boss Raid only: the boss and the drones it calls in
+    boss: { name: 'Junk Titan', hp: 4000, speed: 2.3, radius: 2.3, height: 5, weapon: 'bossCannon', canCarry: false, armor: 'heavy', boss: true },
+    drone: { name: 'Scrap Drone', hp: 90, speed: 6.5, radius: 0.4, height: 1.3, weapon: 'droneGun', canCarry: false, armor: 'light' }
   };
+
+  /*
+   * Boss Raid: every team is on the same side against the Junk Titan, and friendly fire is on.
+   * hp = base + perTeam x teams. It walks in at arriveAt, changes phase at 66% and 33% health,
+   * and grows angrier after enrageAt so a raid always ends.
+   */
+  CC.BOSS_TEAM = 8;              // team id of the boss and its drones (never a real team)
+  CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11000, 3: 20000, 4: 44000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.1, dmg: 1.06 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720 };
 
   /** What a stack of N crates on your pad builds when you press Build. */
   CC.RECIPES = {

@@ -19,8 +19,17 @@
     this.spectator = !!opts.spectator; // nobody plays: every team is AI and you watch
     this.winner = null;              // spectator matches: id of the last team standing (null for a draw)
     this.overtime = false;
+    this.raid = !!opts.raid;         // Boss Raid: every team against the Junk Titan, friendly fire on
+    this.boss = null;                // the boss unit once it has arrived
+    this.raidResult = null;          // 'win' when the boss falls, 'lose' when the bases do
+    this.ff = { hits: 0, dmg: 0, kills: 0 }; // friendly fire between allied teams (Boss Raid)
+    this.bossTeam = {
+      id: CC.BOSS_TEAM, name: CC.BOSS.name, color: CC.BOSS.color, css: CC.BOSS.css, isPlayer: false, isBoss: true,
+      alive: true, dir: { x: 0, z: 1 }, stats: { built: 0, kills: 0, lost: 0 }
+    };
     this.difficultyKey = CC.DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal';
-    this.difficulty = CC.DIFFICULTY[this.difficultyKey];
+    // in Boss Raid the AI teams are your allies: they play at normal strength and difficulty makes the boss tougher
+    this.difficulty = CC.DIFFICULTY[opts.raid ? 'normal' : this.difficultyKey];
     this.crateTimer = CC.CRATE_INTERVAL;
     this.input = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false };
 
@@ -94,7 +103,7 @@
       reinforceT: 0,       // counts up while the team is down to one unit
       reinforceCd: 0,
       squadOrder: 'gather',
-      stats: { built: 0, kills: 0, lost: 0 },
+      stats: { built: 0, kills: 0, lost: 0, bossDmg: 0, allyHurt: 0, allyKills: 0 },
       brain: null
     };
     return team;
@@ -117,6 +126,21 @@
   World.prototype.unitById = function (id) {
     for (var i = 0; i < this.units.length; i++) if (this.units[i].id === id) return this.units[i];
     return null;
+  };
+
+  /** A real team, or the boss's side. */
+  World.prototype.teamOf = function (id) {
+    return id === CC.BOSS_TEAM ? this.bossTeam : this.teams[id];
+  };
+
+  /**
+   * Are these two sides enemies? In versus every other team is; in Boss Raid only the boss's side
+   * and the rest are. (Who can be hurt is wider: in Boss Raid allies' shots hurt each other.)
+   */
+  World.prototype.hostile = function (a, b) {
+    if (a === b) return false;
+    if (!this.raid) return true;
+    return (a === CC.BOSS_TEAM) !== (b === CC.BOSS_TEAM);
   };
 
   World.prototype.playerUnit = function () {
@@ -142,7 +166,7 @@
 
   World.prototype.spawnUnit = function (teamId, type, x, z) {
     var t = CC.UNIT_TYPES[type];
-    var team = this.teams[teamId];
+    var team = this.teamOf(teamId);
     var u = {
       id: this.nextId++, team: teamId, type: type, x: x, z: z, vx: 0, vz: 0,
       facing: Math.atan2(team.dir.x, team.dir.z),
@@ -273,8 +297,9 @@
         if (d2 < 1e-6) { dx = 0.01 * (a.id - b.id); dz = 0.01; d = Math.sqrt(dx * dx + dz * dz); }
         var push = (min - d);
         var nx = dx / d, nz = dz / d;
-        var wa = a.static ? 0 : (b.static ? 1 : 0.5);
-        var wb = b.static ? 0 : (a.static ? 1 : 0.5);
+        var sa = a.static || a.type === 'boss', sb = b.static || b.type === 'boss';
+        var wa = sa ? (sb ? 0.5 : 0) : (sb ? 1 : 0.5);
+        var wb = sb ? (sa ? 0.5 : 0) : (sa ? 1 : 0.5);
         a.x -= nx * push * wa; a.z -= nz * push * wa;
         b.x += nx * push * wb; b.z += nz * push * wb;
       }
@@ -387,7 +412,7 @@
     var c = this.nearestGroundCrate(u.x, u.z, CC.PICKUP_RANGE);
     if (!c) {
       var pad = this.padAt(u.x, u.z);
-      if (pad && pad.crates.length) {
+      if (pad && pad.crates.length && !(this.raid && pad.team !== u.team)) {
         c = pad.crates.pop();
         if (pad.team !== u.team) this.emit('steal', { team: u.team, from: pad.team });
       }
@@ -556,7 +581,7 @@
 
   /** Does this unit pick targets smartly (focus fire, counters, finishing off) or just shoot the nearest? */
   World.prototype.smartAim = function (u) {
-    return this.teams[u.team].isPlayer || this.difficulty.focus;
+    return this.teamOf(u.team).isPlayer || this.difficulty.focus;
   };
 
   /**
@@ -590,7 +615,7 @@
     if (sieging) maxD = 5;
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
-      if (!e.alive || e.team === u.team) continue;
+      if (!e.alive || !this.hostile(u.team, e.team)) continue;
       var d = CC.dist(u.x, u.z, e.x, e.z) - e.radius;
       var range = this.rangeTo(u, e.x, e.z);
       if (d > range || d >= maxD) continue;
@@ -603,8 +628,41 @@
     if (sieging) return this.teams[u.siege].hq;
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
-      if (team.id === u.team || !team.alive) continue;
+      if (!this.hostile(u.team, team.id) || !team.alive) continue;
       if (this.canHit(u, team.hq, w.range)) return team.hq;
+    }
+    return null;
+  };
+
+  /**
+   * Boss Raid: would a shot from u at (tx, tz) likely hit an ally? Checks allied units near the line
+   * of fire (or near where a lobbed or exploding shot lands) and allied bases in the way.
+   * Your own team is never in the way: its shots pass through its own units.
+   */
+  World.prototype.allyInLine = function (u, tx, tz) {
+    if (!this.raid) return null;
+    var w = CC.WEAPONS[u.weapon];
+    var dx = tx - u.x, dz = tz - u.z;
+    var len = Math.sqrt(dx * dx + dz * dz) || 1;
+    var splash = w.splash || 0;
+    for (var i = 0; i < this.units.length; i++) {
+      var a = this.units[i];
+      if (!a.alive || a.team === u.team || a.team === CC.BOSS_TEAM) continue;
+      // where the shot lands: anything with splash hurts allies close to the target
+      if (splash && CC.dist(a.x, a.z, tx, tz) < splash + a.radius + 0.6) return a;
+      if (w.arc) continue; // lobbed shots fly over
+      var t = ((a.x - u.x) * dx + (a.z - u.z) * dz) / (len * len);
+      if (t <= 0 || t >= 1) continue;
+      var px = u.x + dx * t, pz = u.z + dz * t;
+      if (CC.dist(a.x, a.z, px, pz) < a.radius + 0.35 + (w.spread || 0) * len * t) return a;
+    }
+    if (!w.arc) {
+      for (var k = 0; k < this.teams.length; k++) {
+        var tm = this.teams[k];
+        if (tm.id === u.team || !tm.alive || tm.hq.hp <= 0) continue;
+        var hit = CC.segmentHitsBox(u.x, u.z, tx, tz, tm.hq);
+        if (hit >= 0 && hit < 1) return tm.hq;
+      }
     }
     return null;
   };
@@ -637,7 +695,7 @@
       p = {
         id: this.nextId++, team: u.team, owner: u.id, weapon: u.weapon,
         x: sx, y: sy, z: sz, vx: sin * w.speed, vy: (aimY - sy) / flight, vz: cos * w.speed,
-        dmg: w.dmg * (1 + (edge - 1) * 0.5), splash: w.splash, arc: !!w.arc, shell: !!w.shell,
+        dmg: w.dmg * (1 + (edge - 1) * 0.5) * (u.dmgMult || 1), splash: w.splash, arc: !!w.arc, shell: !!w.shell,
         ttl: range / w.speed * 1.15
       };
       if (w.arc || w.shell) {
@@ -663,7 +721,7 @@
 
   /** Spread multiplier for a unit's aim: AI teams aim better or worse with the difficulty. */
   World.prototype.aimSpread = function (u) {
-    return this.teams[u.team].isPlayer ? 1 : this.difficulty.aim;
+    return this.teamOf(u.team).isPlayer ? 1 : this.difficulty.aim;
   };
 
   /** Every HQ has a small gun on its roof that shoots the nearest enemy in range. */
@@ -675,11 +733,12 @@
     var best = null, bestD = w.range;
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
-      if (!e.alive || e.team === team.id) continue;
+      if (!e.alive || !this.hostile(team.id, e.team)) continue;
       var d = CC.dist(hq.x, hq.z, e.x, e.z);
       if (d < bestD && this.lineOfSight(hq.x, hq.z, e.x, e.z, hq)) { bestD = d; best = e; }
     }
     if (!best) { hq.cooldown = 0.25; return; }
+    if (this.raid && this.allyInLine({ x: hq.x, z: hq.z, team: team.id, weapon: 'hqGun' }, best.x, best.z)) { hq.cooldown = 0.25; return; }
     var dx = best.x - hq.x, dz = best.z - hq.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
     var ang = Math.atan2(dx, dz) + (this.rng.next() - 0.5) * 2 * w.spread;
     hq.aim = Math.atan2(dx, dz);
@@ -723,6 +782,12 @@
         tx = CC.clamp(u.x, t.x - t.w / 2 + 0.3, t.x + t.w / 2 - 0.3);
         tz = CC.clamp(u.z, t.z - t.d / 2 + 0.3, t.z + t.d / 2 - 0.3);
       }
+      if (this.raid && u.team !== CC.BOSS_TEAM && this.allyInLine(u, tx, tz)) {
+        // hold fire and let the AI find a clear angle
+        u.blockedT = this.time;
+        u.cooldown = 0.15;
+        return;
+      }
       this.fireAt(u, tx, tz);
     }
   };
@@ -730,6 +795,13 @@
   World.prototype.damageUnit = function (u, amount, byTeam, weapon) {
     if (!u.alive) return;
     if (weapon) amount *= CC.damageMult(weapon, u.armor);
+    if (this.raid && byTeam != null && byTeam !== u.team) {
+      if (u.team === CC.BOSS_TEAM) {
+        if (this.teams[byTeam]) this.teams[byTeam].stats.bossDmg += Math.min(amount, u.hp);
+        if (u.type === 'boss' && CC.Boss) CC.Boss.noteHurt(this, byTeam, amount);
+      }
+      else if (byTeam !== CC.BOSS_TEAM) this.friendlyFire(byTeam, u.team, Math.min(amount, u.hp));
+    }
     u.hp -= amount;
     u.hurtT = this.time;
     u.flash = 0.15;
@@ -740,12 +812,13 @@
     var hq = team.hq;
     if (hq.hp <= 0 || !team.alive) return;
     if (weapon) amount *= CC.damageMult(weapon, 'structure');
+    if (this.raid && byTeam != null && byTeam !== CC.BOSS_TEAM && byTeam !== team.id) this.friendlyFire(byTeam, team.id, Math.min(amount, hq.hp));
     hq.hp -= amount;
     hq.hurtT = this.time;
     this.emit('hqHit', { team: team.id, by: byTeam });
     if (hq.hp <= 0) {
       hq.hp = 0;
-      this.teams[byTeam].stats.kills++;
+      if (byTeam != null) this.teamOf(byTeam).stats.kills++;
       this.emit('hqDestroyed', { team: team.id, by: byTeam, x: hq.x, z: hq.z });
     }
   };
@@ -759,9 +832,28 @@
       u.carrying = null;
       this.placeOnGround(c, u.x, u.z);
     }
-    this.teams[u.team].stats.lost++;
-    if (byTeam != null && byTeam !== u.team) this.teams[byTeam].stats.kills++;
+    this.teamOf(u.team).stats.lost++;
+    if (byTeam != null && byTeam !== u.team) {
+      var killer = this.teamOf(byTeam);
+      if (this.raid && byTeam !== CC.BOSS_TEAM && u.team !== CC.BOSS_TEAM) {
+        killer.stats.allyKills++;
+        this.ff.kills++;
+        this.emit('allyKill', { team: byTeam, victim: u.team, unitType: u.type, x: u.x, z: u.z });
+      } else killer.stats.kills++;
+    }
     this.emit('death', { unit: u.id, team: u.team, unitType: u.type, x: u.x, z: u.z, by: byTeam });
+    if (u.type === 'boss') this.emit('bossDown', { by: byTeam, x: u.x, z: u.z });
+  };
+
+  /** Boss Raid bookkeeping: one allied team hurt another. */
+  World.prototype.friendlyFire = function (byTeam, victim, amount) {
+    this.ff.hits++;
+    this.ff.dmg += amount;
+    if (this.teams[byTeam]) this.teams[byTeam].stats.allyHurt += amount;
+    if (this.time - (this.lastFfEvent || -99) > 3) {
+      this.lastFfEvent = this.time;
+      this.emit('friendlyFire', { team: byTeam, victim: victim });
+    }
   };
 
   World.prototype.explode = function (p, x, z) {
@@ -933,7 +1025,14 @@
         }
       }
     }
-    if (this.spectator) {
+    if (this.raid) {
+      // the raid is won when the boss falls; you lose when your base does (watching: when every base does)
+      var bossDown = this.boss && !this.boss.alive;
+      var anyLeft = this.teams.some(function (t) { return t.alive; });
+      if (bossDown) this.raidResult = 'win';
+      else if (!anyLeft || (!this.spectator && !this.teams[0].alive)) this.raidResult = 'lose';
+      if (this.raidResult) this.result = this.spectator ? 'over' : this.raidResult;
+    } else if (this.spectator) {
       var standing = this.teams.filter(function (t) { return t.alive; });
       if (standing.length <= 1) { this.result = 'over'; this.winner = standing.length ? standing[0].id : null; }
     } else if (!this.teams[0].alive) this.result = 'lose';
@@ -942,7 +1041,7 @@
       for (var j = 1; j < this.teams.length; j++) if (this.teams[j].alive) others++;
       if (others === 0) this.result = 'win';
     }
-    if (this.result) this.emit('gameOver', { result: this.result, winner: this.winner });
+    if (this.result) this.emit('gameOver', { result: this.result, winner: this.winner, raid: this.raidResult });
   };
 
   /** A team with only a few units left gets a free trooper from its HQ every so often. */
@@ -964,6 +1063,7 @@
     for (var i = 0; i < this.units.length; i++) {
       var u = this.units[i];
       if (!u.alive || u.hp >= u.maxHp || this.time - u.hurtT < CC.BASE_HEAL_DELAY) continue;
+      if (u.team === CC.BOSS_TEAM) continue;
       var hq = this.teams[u.team].hq;
       if (hq.hp <= 0 || CC.dist(u.x, u.z, hq.x, hq.z) > CC.BASE_HEAL_RADIUS) continue;
       u.hp = Math.min(u.maxHp, u.hp + CC.BASE_HEAL * dt);
@@ -977,20 +1077,21 @@
     this.time += dt;
     this.updateCrates(dt);
     if (CC.AI && !this.noAI) CC.AI.update(this, dt);
+    if (this.raid && CC.Boss && !this.noAI) CC.Boss.update(this, dt);
     var i, u;
     for (i = 0; i < this.units.length; i++) {
       u = this.units[i];
       if (!u.alive) continue;
-      this.moveUnit(u, dt);
+      if (u.type === 'boss') CC.Boss.move(this, u, dt); else this.moveUnit(u, dt);
     }
     this.separate();
     for (i = 0; i < this.units.length; i++) {
       u = this.units[i];
-      if (u.alive) this.resolveSolids(u);
+      if (u.alive && u.type !== 'boss') this.resolveSolids(u);
     }
     for (i = 0; i < this.units.length; i++) {
       u = this.units[i];
-      if (u.alive) this.updateCombat(u, dt);
+      if (u.alive && u.type !== 'boss') this.updateCombat(u, dt);
     }
     for (i = 0; i < this.teams.length; i++) this.updateHqGun(this.teams[i], dt);
     this.updateProjectiles(dt);
@@ -999,7 +1100,7 @@
       this.updateReinforcements(this.teams[i], dt);
     }
     this.updateBaseHealing(dt);
-    if (this.spectator && this.time >= CC.OVERTIME) {
+    if (this.spectator && !this.raid && this.time >= CC.OVERTIME) {
       if (!this.overtime) { this.overtime = true; this.emit('overtime', {}); }
       for (i = 0; i < this.teams.length; i++) if (this.teams[i].alive) this.teams[i].hq.hp -= CC.OVERTIME_DECAY * dt;
     }
