@@ -112,3 +112,27 @@ test('melee: armory crates can hand out the sword and hammer, and AI teams fight
   for (let i = 0; i < 60 * 6 && foe.alive; i++) g.update(1 / 60);
   assert.ok(foe.hp < 100, 'the hammer unit closed in and hit');
 });
+
+test('knife: F turns to the nearest enemy in front and lunges a step to reach it, still one enemy only', () => {
+  const w = bare({ startUnits: 1 });
+  const me = w.playerUnit();
+  me.x = 0; me.z = 0; me.facing = 0;
+  const a = w.spawnUnit(1, 'trooper', 0.9, 2.6);   // about 2.75 away, 20 degrees off your aim
+  const b = w.spawnUnit(1, 'trooper', -1.0, 2.9);  // a little farther
+  w.setInput({ aimX: 0, aimZ: 5, fire: false });
+  w.playerStab();
+  w.updateCombat(me, 1 / 60);
+  assert.ok(a.hp < 100 && b.hp === 100, 'hit the nearest one only');
+  assert.ok(me.z > 0.5, 'stepped in to reach it');
+  assert.ok(w.drainEvents().some(e => e.type === 'lunge'));
+  // too far, or behind you: no lunge and no hit
+  const w2 = bare({ startUnits: 1 });
+  const p = w2.playerUnit();
+  p.x = 0; p.z = 0;
+  const far = w2.spawnUnit(1, 'trooper', 0, 4.5);
+  const back = w2.spawnUnit(1, 'trooper', 0, -2.2);
+  w2.setInput({ aimX: 0, aimZ: 5, fire: false });
+  w2.playerStab();
+  w2.updateCombat(p, 1 / 60);
+  assert.ok(far.hp === 100 && back.hp === 100 && Math.abs(p.z) < 0.01, 'nothing in reach in front');
+});

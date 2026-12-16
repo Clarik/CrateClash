@@ -81,7 +81,7 @@
     sword: { name: 'Sword', dmg: 34, cd: 0.6, range: 2.4, speed: 1, splash: 0, spread: 0, melee: 'sweep', sweep: 0.9, ammo: 30, vs: { light: 1.15, heavy: 0.85, structure: 0.35 } },
     hammer: { name: 'Slam Hammer', dmg: 58, cd: 1.5, range: 3.2, speed: 1, splash: 0, spread: 0, melee: 'slam', windup: 0.4, knock: 2.4, ammo: 14, vs: { light: 1, heavy: 1.15, structure: 0.9 } },
     // every infantry unit also carries a knife: F to stab (the AI stabs whatever comes close)
-    knife: { name: 'Knife', dmg: 40, cd: 0.7, range: 1.1, speed: 1, splash: 0, spread: 0, melee: 'stab', sweep: 1.0, vs: { light: 1, heavy: 0.7, structure: 0.15 } }
+    knife: { name: 'Knife', dmg: 40, cd: 0.7, range: 1.5, speed: 1, splash: 0, spread: 0, melee: 'stab', sweep: 1.4, lunge: 1.2, vs: { light: 1, heavy: 0.7, structure: 0.15 } }
   };
 
   CC.ARMORY_GUNS = ['sniper', 'scatter', 'sword', 'hammer'];

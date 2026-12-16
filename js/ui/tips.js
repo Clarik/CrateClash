@@ -30,7 +30,7 @@
     var w = CC.WEAPONS[u.weapon];
     if (u.slam) return { key: null, text: 'Hammer coming down...' };
     // an enemy at arm's length: the knife
-    if (u.knife && !w.melee && !u.carrying && world.knifeTarget(u)) return { key: 'F', text: 'stab with your knife' };
+    if (u.knife && !w.melee && !u.carrying && (world.lungeTarget ? world.lungeTarget(u) : world.knifeTarget(u))) return { key: 'F', text: 'stab with your knife' };
     var onPad = team.alive && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;
     if (u.carrying) {
       if (u.carrying.kind === 'repair') return onPad ? { key: 'E', text: 'drop the kit to repair your base' } : { key: null, text: 'Take the repair kit to your pad' };

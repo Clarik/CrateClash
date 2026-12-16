@@ -850,10 +850,49 @@
     return best;
   };
 
-  /** Knife stab in the direction the unit faces; returns what it hit. */
-  World.prototype.stab = function (u) {
+  /**
+   * The enemy a player's stab locks on to: the closest one within reach plus a short lunge,
+   * anywhere in the front half (so you need not aim exactly), or null.
+   */
+  World.prototype.lungeTarget = function (u) {
+    var k = CC.WEAPONS.knife, best = null, bestD = Infinity;
+    for (var i = 0; i < this.units.length; i++) {
+      var e = this.units[i];
+      if (!e.alive || e === u || !this.hostile(u.team, e.team)) continue;
+      var d = CC.dist(u.x, u.z, e.x, e.z), edge = d - e.radius;
+      if (edge > k.range + k.lunge) continue;
+      if (d > u.radius + e.radius && Math.abs(CC.angleDiff(u.facing, Math.atan2(e.x - u.x, e.z - u.z))) > 1.75) continue;
+      if (!this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
+      if (edge < bestD) { bestD = edge; best = e; }
+    }
+    return best;
+  };
+
+  /**
+   * Knife stab in the direction the unit faces; returns what it hit. With lunge (the player's F),
+   * the stab turns to the nearest enemy in front and, if it is a step away, jumps in to reach it.
+   * It still hits one enemy only.
+   */
+  World.prototype.stab = function (u, lunge) {
     if (!u.alive || !u.knife || u.knifeCd > 0 || u.carrying || u.slam) return null;
-    u.knifeCd = CC.WEAPONS.knife.cd;
+    var k = CC.WEAPONS.knife;
+    if (lunge) {
+      var t = this.lungeTarget(u);
+      if (t) {
+        var d = CC.dist(u.x, u.z, t.x, t.z);
+        u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+        var gap = d - t.radius - k.range * 0.6;
+        if (gap > 0) {
+          var step = Math.min(gap, k.lunge);
+          var ox = u.x, oz = u.z;
+          u.x += Math.sin(u.facing) * step; u.z += Math.cos(u.facing) * step;
+          this.resolveSolids(u);
+          if (this.grid.isBlocked(u.x, u.z) && !this.grid.isBlocked(ox, oz)) { u.x = ox; u.z = oz; }
+          this.emit('lunge', { unit: u.id, team: u.team, fromX: ox, fromZ: oz, x: u.x, z: u.z });
+        }
+      }
+    }
+    u.knifeCd = k.cd;
     // a stab takes a moment, so the gun waits a little too
     u.cooldown = Math.max(u.cooldown, 0.25);
     return this.strike(u, 'knife', u.facing);
@@ -917,7 +956,7 @@
     if (this.isPlayerControlled(u)) {
       var aimDx = this.input.aimX - u.x, aimDz = this.input.aimZ - u.z;
       if (aimDx * aimDx + aimDz * aimDz > 0.04) u.facing = Math.atan2(aimDx, aimDz);
-      if (this.input.stab) { this.input.stab = false; this.stab(u); }
+      if (this.input.stab) { this.input.stab = false; this.stab(u, true); }
       if (this.input.fire && !u.carrying && u.cooldown <= 0) this.fireAt(u, this.input.aimX, this.input.aimZ);
       return;
     }
