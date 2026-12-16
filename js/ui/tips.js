@@ -8,7 +8,7 @@
     if (watching) {
       return [['1-4', 'speed'], ['Space', 'hold'], ['Tab', 'next team'], ['F', 'follow action'], ['WASD', 'camera'], ['H', 'help'], ['K', 'hide bar']];
     }
-    return [['WASD', 'move'], ['Click', 'shoot'], ['F', 'knife'], ['E', 'carry'], ['B', 'build'], ['Tab', 'switch'], ['1-4', 'orders'], ['H', 'help'], ['K', 'hide bar']];
+    return [['WASD', 'move'], ['Click', 'shoot'], ['F', 'knife'], ['E', 'carry'], ['B', 'build'], ['1-6 ~', 'build list'], ['⇧1-4', 'orders'], ['Tab', 'switch'], ['H', 'help']];
   };
 
   /**

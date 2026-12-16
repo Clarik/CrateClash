@@ -30,7 +30,7 @@
     this.feed = [];
     var self = this;
     this.ordersEl.innerHTML = CC.ORDERS.map(function (o, i) {
-      return '<button data-order="' + o + '"><span class="key">' + (i + 1) + '</span>' + esc(CC.ORDER_NAMES[o]) + '</button>';
+      return '<button data-order="' + o + '"><span class="key">⇧' + (i + 1) + '</span>' + esc(CC.ORDER_NAMES[o]) + '</button>';
     }).join('');
     Array.prototype.forEach.call(this.ordersEl.querySelectorAll('button'), function (b) {
       b.addEventListener('click', function (e) { e.currentTarget.blur(); onOrder(b.getAttribute('data-order')); });
@@ -179,6 +179,13 @@
         case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
         case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
+        case 'queue':
+          if (e.team === 0 && !this.watching) {
+            if (e.added) this.notice('Build list: + ' + CC.RECIPES[e.added].name + ' (' + e.added + ')');
+            else if (e.removed) this.notice('Build list: removed ' + CC.RECIPES[e.removed].name);
+            else if (e.done) this.log('Your squad built the ' + esc(CC.RECIPES[e.done].name) + ' from your list');
+          }
+          break;
         case 'outOfAmmo': if (world.playerUnitId === e.unit) this.notice((e.broke ? 'Your weapon broke' : 'Out of ammo') + ', back to your ' + CC.WEAPONS[CC.UNIT_TYPES[(world.unitById(e.unit) || { type: 'trooper' }).type].weapon].name); break;
         case 'armory':
           if (e.team === 0) {
@@ -268,7 +275,16 @@
     for (var k = 1; k <= CC.MAX_STACK; k++) {
       strip += '<span class="recipe' + (k === n ? ' on' : '') + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
     }
-    this.padEl.innerHTML = '<div>' + head + '</div><div class="strip">' + strip + '</div>';
+    // your build list: a squadmate builds the first item as soon as the pad has that many crates
+    var q = team.buildQueue || [];
+    var list = q.length ? q.map(function (k, i) {
+      var why = i === 0 ? world.buildBlocked(team, k) : null;
+      return '<span class="qi' + (i === 0 ? ' next' : '') + (why ? ' wait' : '') + '"' + (why ? ' title="' + esc(why) + '"' : '') + '><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
+    }).join('') + ' <span class="qhint"><span class="key">~</span> remove first</span>' :
+      '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">6</span> to add (a full pad gets built anyway)</span>';
+    var first = q.length ? world.buildBlocked(team, q[0]) : null;
+    if (first) list += ' <span class="qhint warn">' + esc(first) + '</span>';
+    this.padEl.innerHTML = '<div>' + head + '</div><div class="strip">' + strip + '</div><div class="queue">Build list: ' + list + '</div>';
   };
 
   Hud.prototype.drawOrders = function (world) {

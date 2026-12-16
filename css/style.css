@@ -55,6 +55,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #padCard .recipe { display: inline-block; padding: 2px 7px; margin: 1px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #b7c0cc; font-size: 12px; }
 #padCard .recipe b { color: #fff; }
 #padCard .recipe.on { background: var(--team, #3b82f6); color: var(--team-ink, #fff); }
+#padCard .queue { margin-top: 5px; font-size: 12px; color: #b7c0cc; }
+#padCard .qi { display: inline-block; padding: 2px 7px; margin: 1px; border-radius: 6px; background: rgba(255,255,255,0.12); color: #e6ebf2; }
+#padCard .qi.next { outline: 2px solid var(--team, #3b82f6); }
+#padCard .qi.wait { opacity: 0.6; }
+#padCard .qi b { color: #fff; }
+#padCard .qhint { color: #8e98a6; }
+#padCard .qhint.warn { color: #f2b24b; }
 #orders { right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
 #orders button { background: rgba(255,255,255,0.08); color: #e7ecf2; border: 1px solid transparent; border-radius: 7px; padding: 5px 9px; text-align: left; font-size: 13px; cursor: pointer; }
 #orders button.on { background: var(--team, #3b82f6); color: var(--team-ink, #fff); border-color: rgba(255,255,255,0.4); }

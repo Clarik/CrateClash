@@ -45,7 +45,7 @@ scripts.forEach(function (s) {
   }
 });
 if (scripts.length < 10) throw new Error('scripts missing');
-function key(k, down) { (listeners[down ? 'keydown' : 'keyup'] || []).forEach(function (f) { f({ key: k, code: k, preventDefault: noop, target: document.body, repeat: false }); }); }
+function key(k, down, extra) { (listeners[down ? 'keydown' : 'keyup'] || []).forEach(function (f) { f(Object.assign({ key: k, code: k, preventDefault: noop, target: document.body, repeat: false }, extra || {})); }); }
 var t = 0;
 function hidden(id) { return document.getElementById(id).classList.contains('hidden'); }
 function frames(n, each, ms) { for (var i = 0; i < n; i++) { t += ms || 16.7; var q = rafQ; rafQ = []; q.forEach(function (f) { f(t); }); if (each) each(i); } }
@@ -153,7 +153,9 @@ frames(600, function (i) {
   if (i === 200) key('a', false), key('e', true), key('e', false);
   if (i === 250) key('b', true), key('b', false);
   if (i === 300) key('Tab', true), key('Tab', false);
-  if (i === 320) key('3', true), key('3', false);
+  if (i === 320) key('#', true, { code: 'Digit3', shiftKey: true }), key('#', false, { code: 'Digit3', shiftKey: true });
+  if (i === 325 && !/Attack/.test(document.getElementById('notice').innerHTML + document.getElementById('notice').textContent)) throw new Error('Shift+3 should give the attack order: ' + document.getElementById('notice').innerHTML);
+  if (i === 330) key('3', true), key('3', false), key('6', true), key('6', false);
   if (i === 340) key('h', true), key('h', false);
   if (i === 400) key('p', true), key('p', false);
   if (i === 420) key('p', true), key('p', false);
@@ -161,6 +163,15 @@ frames(600, function (i) {
   if (i === 460) canvas.fire('mousedown', { button: 2, clientX: 640, clientY: 400 });
 });
 orderBtns[2].fire('click');
+// build list: 3 and 6 were queued with the number keys, Shift+3 gave the attack order, ~ takes the first off
+var padCard = document.getElementById('padCard');
+frames(2);
+// (your squad may already have built the Grenadier if the pad had 3 crates)
+if (!/Build list:.*Tank/.test(padCard.innerHTML)) throw new Error('the pad card should show the build list: ' + padCard.innerHTML);
+var items = (padCard.innerHTML.match(/class="qi/g) || []).length;
+key('`', true, { code: 'Backquote' }); key('`', false, { code: 'Backquote' }); frames(2);
+if ((padCard.innerHTML.match(/class="qi/g) || []).length !== items - 1) throw new Error('~ should remove the first item: ' + padCard.innerHTML);
+console.log('build list ok');
 // resets: each asks first, No leaves the match alone, Yes does it
 function expect(ok, what) { if (!ok) throw new Error(what); }
 // the shortcut bar is always on screen (K hides and shows it), and F stabs

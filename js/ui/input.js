@@ -24,9 +24,13 @@
       if (k === ' ' || k.indexOf('arrow') === 0) e.preventDefault();
       if (e.repeat) { self.keys[k] = true; return; }
       self.keys[k] = true;
+      // number keys: plain = add to your build list (or speed when watching), Shift = squad orders
+      var dm = /^Digit([0-9])$/.exec(e.code || '');
+      var digit = dm ? +dm[1] : (/^[0-9]$/.test(e.key) ? +e.key : 0);
+      if (digit) { if (self.actions.digit) self.actions.digit(digit, !!e.shiftKey); return; }
+      if (e.code === 'Backquote' || e.key === '`' || e.key === '~') { if (self.actions.unqueue) self.actions.unqueue(); return; }
       var map = {
         e: 'carry', b: 'build', tab: 'cycle', q: 'cycle',
-        '1': 'follow', '2': 'defend', '3': 'attack', '4': 'gather',
         f: 'action', ' ': 'hold', h: 'hints', k: 'keyBar', p: 'pause', escape: 'pause', r: 'restart', t: 'toSetup', enter: 'start', y: 'yes', n: 'no'
       };
       var act = map[k];

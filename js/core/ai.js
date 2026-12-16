@@ -324,10 +324,28 @@
     }
 
     if (!ai) {
+      // one squadmate builds the first thing on your list once the pad has enough crates,
+      // and a full pad always gets built, so nobody stands around waiting
+      var want = team.buildQueue.length ? team.buildQueue[0] : 0;
+      if (n >= CC.MAX_STACK && (!want || world.buildBlocked(team, want))) want = CC.MAX_STACK;
+      b.buildCount = 0;
+      if (want && n >= want && team.alive && !world.buildBlocked(team, want)) {
+        var weaponJob = CC.RECIPES[want].kind === 'weapon';
+        var bd = Infinity;
+        others.forEach(function (u) {
+          if (u.retreating || u.static) return;
+          if (weaponJob && (!u.canCarry || u.weapon !== u.baseWeapon)) return;
+          // keep the same builder, and prefer someone with empty hands
+          var d = CC.dist(u.x, u.z, pad.x, pad.z) - (u.role === 'build' ? 100 : 0) + (u.carrying ? 15 : 0);
+          if (d < bd) { bd = d; builder = u; }
+        });
+        if (builder) { builder.role = 'build'; b.buildCount = want; }
+      }
       // your squadmates follow your order
       var order = team.squadOrder;
       if (b.attackTeam == null || !attackAlive(world, b.attackTeam)) b.attackTeam = AI.chooseAttackTeam(world, team, s);
       others.forEach(function (u) {
+        if (u === builder) return;
         if (u.carrying) { u.role = 'gather'; return; }
         // gatherers drop what they are doing to fight off raiders at home
         if (order === 'gather') u.role = u.canCarry && !s.threatUnits ? 'gather' : 'defend';
@@ -750,9 +768,11 @@
     switch (u.role) {
       case 'build': {
         d = CC.dist(u.x, u.z, pad.x, pad.z);
+        var count = team.isPlayer && !world.autoPlayer ? b.buildCount : 0;
+        if (count && pad.crates.length < count && !u.carrying) { u.role = null; return; }
         if (d <= pad.r - 0.4) {
           if (u.carrying && (u.carrying.kind === 'repair' || pad.crates.length < CC.MAX_STACK)) world.tryDrop(u);
-          var r = world.tryBuild(u);
+          var r = world.tryBuild(u, count || undefined);
           if (r.ok || pad.crates.length === 0 || /first/.test(r.reason || '')) u.role = null;
           u.moveTo = null;
         } else world.setMove(u, pad.x, pad.z, 0.8);

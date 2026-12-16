@@ -146,10 +146,13 @@
       if (watching) { spec.nextTeam(world); return; }
       if (started && !paused && !ended) world.cyclePlayerUnit();
     },
-    follow: function () { if (watching) spec.setSpeed(0); else world.setSquadOrder('follow'); },
-    defend: function () { if (watching) spec.setSpeed(1); else world.setSquadOrder('defend'); },
-    attack: function () { if (watching) spec.setSpeed(2); else world.setSquadOrder('attack'); },
-    gather: function () { if (watching) spec.setSpeed(3); else world.setSquadOrder('gather'); },
+    digit: function (n, shift) {
+      if (watching) { if (n <= CC.WATCH_SPEEDS.length) spec.setSpeed(n - 1); return; }
+      if (!started || paused || ended) return;
+      if (shift) { if (n <= CC.ORDERS.length) world.setSquadOrder(CC.ORDERS[n - 1]); }
+      else if (CC.RECIPES[n]) world.queueBuild(n);
+    },
+    unqueue: function () { if (started && !paused && !ended && !watching) world.unqueueBuild(); },
     action: function () {
       if (watching) spec.followAction();
       else if (started && !paused && !ended) world.playerStab();

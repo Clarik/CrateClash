@@ -103,6 +103,7 @@
       reinforceT: 0,       // counts up while the team is down to one unit
       reinforceCd: 0,
       squadOrder: 'gather',
+      buildQueue: [],      // your list of what to build next, by crate count (number keys add, ~ removes the first)
       stats: { built: 0, kills: 0, lost: 0, bossDmg: 0, allyHurt: 0, allyKills: 0 },
       brain: null
     };
@@ -496,12 +497,15 @@
    * Build from the crates on the unit's own pad. Returns { ok, reason, recipe }.
    * The unit must stand on its team's pad.
    */
-  World.prototype.tryBuild = function (u) {
+  World.prototype.tryBuild = function (u, count) {
     var team = this.teams[u.team];
     var pad = team.pad;
     if (!u.alive) return { ok: false, reason: 'dead' };
     if (CC.dist(u.x, u.z, pad.x, pad.z) > pad.r) return { ok: false, reason: 'Stand on your pad to build' };
-    var n = pad.crates.length;
+    var all = pad.crates.length;
+    if (count && count > all) return { ok: false, reason: 'Stack ' + count + ' crates first' };
+    // building from the top of a taller stack uses only the top crates and leaves the rest
+    var n = count || all;
     var recipe = CC.RECIPES[n];
     if (!recipe) return { ok: false, reason: 'Stack crates on your pad first' };
     if (team.buildCd > 0) return { ok: false, reason: 'Wait a moment' };
@@ -525,13 +529,17 @@
       if (this.teamUnits(team.id, true).length >= CC.MOBILE_CAP) return { ok: false, reason: 'Squad is full (' + CC.MOBILE_CAP + ')' };
       made = this.spawnAtBase(team, recipe.unit);
     }
-    for (var k = 0; k < pad.crates.length; k++) {
-      var idx = this.crates.indexOf(pad.crates[k]);
+    var used = pad.crates.splice(all - n, n);
+    for (var k = 0; k < used.length; k++) {
+      var idx = this.crates.indexOf(used[k]);
       if (idx >= 0) this.crates.splice(idx, 1);
     }
-    pad.crates.length = 0;
     team.buildCd = CC.BUILD_COOLDOWN;
     team.stats.built++;
+    if (team.buildQueue && team.buildQueue[0] === n) {
+      team.buildQueue.shift();
+      this.emit('queue', { team: team.id, queue: team.buildQueue.slice(), done: n });
+    }
     if (made && team.isPlayer && !this.autoPlayer) made.role = null;
     this.emit('built', { team: team.id, name: recipe.name, unit: made ? made.id : null, x: pad.x, z: pad.z });
     return { ok: true, recipe: recipe, unit: made };
@@ -1143,6 +1151,47 @@
     this.playerUnitId = u.id;
     u.moveTo = null; u.path = null; u.target = null;
     this.emit('switched', { unit: u.id });
+  };
+
+  /**
+   * Why the team cannot build this recipe right now ('Squad is full', no turret room,
+   * nobody to carry the weapon), or null when it can.
+   */
+  World.prototype.buildBlocked = function (team, n) {
+    var recipe = CC.RECIPES[n];
+    if (!recipe) return 'No such recipe';
+    var self = this;
+    if (recipe.kind === 'weapon') {
+      var holder = this.teamUnits(team.id, true).some(function (u) { return u.canCarry && u.weapon === u.baseWeapon && !self.isPlayerControlled(u); });
+      return holder ? null : 'Nobody free to take the ' + recipe.name;
+    }
+    if (recipe.unit === 'turret') {
+      var free = team.turretSlots.some(function (sl) { return !sl.used || !sl.used.alive; });
+      return free ? null : 'No room for another turret';
+    }
+    if (this.teamUnits(team.id, true).length >= CC.MOBILE_CAP) return 'Squad is full (' + CC.MOBILE_CAP + ')';
+    return null;
+  };
+
+  CC.QUEUE_MAX = 6;
+
+  /** Number keys: add a build to the end of your queue (1-6 crates). A squadmate builds it once the pad has that many. */
+  World.prototype.queueBuild = function (n) {
+    var team = this.teams[0];
+    if (this.spectator || !team.alive || !CC.RECIPES[n]) return false;
+    if (team.buildQueue.length >= CC.QUEUE_MAX) { this.emit('notice', { text: 'Build list is full (' + CC.QUEUE_MAX + ')' }); return false; }
+    team.buildQueue.push(n);
+    this.emit('queue', { team: 0, queue: team.buildQueue.slice(), added: n });
+    return true;
+  };
+
+  /** ~ key: take the first build off your queue. */
+  World.prototype.unqueueBuild = function () {
+    var team = this.teams[0];
+    if (this.spectator || !team.buildQueue.length) return false;
+    var n = team.buildQueue.shift();
+    this.emit('queue', { team: 0, queue: team.buildQueue.slice(), removed: n });
+    return true;
   };
 
   World.prototype.setSquadOrder = function (order) {

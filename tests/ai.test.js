@@ -17,19 +17,19 @@ test('AI teams gather crates, stack them and build units', () => {
   assert.ok(built[2] >= 2, 'Gold built ' + built[2]);
 });
 
-test('your squadmates gather crates onto your pad but leave building to you', () => {
+test('your squadmates gather crates onto your pad and, with an empty build list, build only a full pad', () => {
   const w = new CC.World({ seed: 5 });
   w.setSquadOrder('gather');
   const me = w.playerUnit();
-  let stacked = 0, blueBuilt = 0;
+  let stacked = 0, blueBuilt = 0, early = 0;
   step(w, 45, e => {
     if (e.type === 'stack' && e.team === 0) stacked++;
-    if (e.type === 'built' && e.team === 0) blueBuilt++;
+    if (e.type === 'built' && e.team === 0) { blueBuilt++; if (e.name !== 'Tank') early++; }
     // keep the player parked at home
     if (w.playerUnit()) { w.playerUnit().x = me.x; }
   });
   assert.ok(stacked >= 3, 'squad stacked ' + stacked);
-  assert.strictEqual(blueBuilt, 0);
+  assert.strictEqual(early, 0, 'nothing smaller than a full pad was built for you');
 });
 
 test('follow keeps squadmates near you', () => {
