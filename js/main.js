@@ -14,7 +14,7 @@
   var world = null;
   var watching = false; // spectator: every team is AI and the keys move the camera
   var started = false, paused = false, ended = false;
-  var acc = 0, last = performance.now();
+  var acc = 0, last = performance.now(), followT = 0;
   var aim = null;
 
   var title = document.getElementById('title');
@@ -214,7 +214,7 @@
     else if (!boss) text = 'The bases fell before the ' + CC.BOSS.name + ' even arrived.';
     else {
       var left = Math.round(100 * boss.hp / boss.maxHp);
-      text = (watching ? 'Every base fell' : 'Your base fell') + ' with the ' + CC.BOSS.name + ' at ' + left + '% health.';
+      text = 'Every base fell with the ' + CC.BOSS.name + ' at ' + left + '% health.';
     }
     var ff = world.ff.kills;
     text += ' ' + (ff === 0 ? 'No ally was knocked out by friendly fire.' : ff + ' ' + (ff === 1 ? 'unit was' : 'units were') + ' knocked out by allies.');
@@ -244,6 +244,11 @@
     last = now;
     if (input.mouse.inside) aim = renderer.screenToGround(input.mouse.nx, input.mouse.ny);
     if (watching) renderer.camTarget = spec.update(world, dt, started && !paused ? input.move() : null);
+    else if (world.raid && !world.playerUnit()) {
+      // your base fell and your squad is gone: follow the fight until the raid ends
+      followT -= dt;
+      if (followT <= 0 || !renderer.camTarget) { renderer.camTarget = CC.actionPoint(world); followT = 1.2; }
+    } else renderer.camTarget = null;
     if (started && !paused && !ended) {
       var mv = input.move();
       if (!watching) world.setInput({

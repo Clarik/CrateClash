@@ -401,7 +401,8 @@
   World.prototype.padAt = function (x, z) {
     for (var i = 0; i < this.teams.length; i++) {
       var p = this.teams[i].pad;
-      if (CC.dist(x, z, p.x, p.z) <= p.r) return p;
+      // a fallen base's pad is gone
+      if (CC.dist(x, z, p.x, p.z) <= p.r && (this.teams[i].alive || !this.raid)) return p;
     }
     return null;
   };
@@ -996,9 +997,12 @@
   World.prototype.eliminate = function (team, byTeam) {
     if (!team.alive) return;
     team.alive = false;
-    for (var i = 0; i < this.units.length; i++) {
-      var u = this.units[i];
-      if (u.alive && u.team === team.id) this.killUnit(u, byTeam);
+    if (this.raid) this.fightOn(team);
+    else {
+      for (var i = 0; i < this.units.length; i++) {
+        var u = this.units[i];
+        if (u.alive && u.team === team.id) this.killUnit(u, byTeam);
+      }
     }
     var pad = team.pad;
     for (var k = 0; k < pad.crates.length; k++) {
@@ -1007,6 +1011,24 @@
     }
     pad.crates.length = 0;
     this.emit('eliminated', { team: team.id });
+  };
+
+  /**
+   * Boss Raid: a team whose base falls is out of the building game (no pad, no backup troopers),
+   * but its units fight on beside the allies until the boss falls or every base does.
+   */
+  World.prototype.fightOn = function (team) {
+    if (team.brain) {
+      team.brain.mode = 'attack';
+      team.brain.wave = 'go';
+      team.brain.attackTeam = CC.BOSS_TEAM;
+    }
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (!u.alive || u.team !== team.id || u.static) continue;
+      if (u.carrying) { var c = u.carrying; u.carrying = null; c.carrier = null; this.placeOnGround(c, u.x, u.z); }
+      if (u.role !== 'follow') u.role = 'attack';
+    }
   };
 
   World.prototype.checkTeams = function () {
@@ -1026,11 +1048,12 @@
       }
     }
     if (this.raid) {
-      // the raid is won when the boss falls; you lose when your base does (watching: when every base does)
+      // the raid is won when the boss falls and lost only when every base has fallen;
+      // a team without a base fights on with the units it has left
       var bossDown = this.boss && !this.boss.alive;
       var anyLeft = this.teams.some(function (t) { return t.alive; });
       if (bossDown) this.raidResult = 'win';
-      else if (!anyLeft || (!this.spectator && !this.teams[0].alive)) this.raidResult = 'lose';
+      else if (!anyLeft) this.raidResult = 'lose';
       if (this.raidResult) this.result = this.spectator ? 'over' : this.raidResult;
     } else if (this.spectator) {
       var standing = this.teams.filter(function (t) { return t.alive; });
@@ -1107,7 +1130,7 @@
 
     var last = this.unitById(this.playerUnitId);
     this.units = this.units.filter(function (x) { return x.alive; });
-    if (!this.spectator && this.teams[0].alive && !this.playerUnit()) {
+    if (!this.spectator && (this.teams[0].alive || this.raid) && !this.playerUnit()) {
       var mine = this.teamUnits(0, true);
       if (mine.length) {
         mine.sort(function (a, b) {

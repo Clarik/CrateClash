@@ -138,7 +138,14 @@
           if (this.watching || e.team === 0 || e.victim === 0) this.log('<b class="warn">Friendly fire:</b> ' + teamTag(t) + ' knocked out a ' + teamTag(world.teams[e.victim]) + ' ' + esc(CC.UNIT_TYPES[e.unitType].name.toLowerCase()));
           break;
         case 'hqDestroyed': this.log(teamTag(t) + ' base destroyed!'); break;
-        case 'eliminated': this.log(teamTag(t) + ' is out of the game'); break;
+        case 'eliminated':
+          if (world.raid) {
+            this.log(teamTag(t) + ' lost its base; its squad fights on');
+            if (e.team === 0 && !this.watching) {
+              this.notice(world.teamUnits(0, true).length ? 'Your base fell. Fight on beside your allies!' : 'Your base fell. Watching your allies.');
+            }
+          } else this.log(teamTag(t) + ' is out of the game');
+          break;
         case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
         case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;

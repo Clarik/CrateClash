@@ -148,7 +148,7 @@ test('raid: no taking crates from an allied pad', () => {
   assert.strictEqual(u.carrying, null);
 });
 
-test('raid: beating the boss wins, losing your base loses, and watched raids end too', () => {
+test('raid: beating the boss wins, only losing every base loses, and watched raids end too', () => {
   const w = bare();
   const boss = CC.Boss.spawn(w);
   w.damageUnit(boss, boss.maxHp + 10, 0, null);
@@ -159,7 +159,10 @@ test('raid: beating the boss wins, losing your base loses, and watched raids end
   CC.Boss.spawn(l);
   l.damageHq(l.teams[0], CC.HQ_HP * 3, CC.BOSS_TEAM, null);
   l.checkTeams();
-  assert.strictEqual(l.result, 'lose', 'your base fell');
+  assert.strictEqual(l.result, null, 'your base fell but an ally base stands: the raid goes on');
+  l.teams.forEach(t => l.damageHq(t, CC.HQ_HP * 3, CC.BOSS_TEAM, null));
+  l.checkTeams();
+  assert.strictEqual(l.result, 'lose', 'every base fell');
   const s = raidWorld(3, 1);
   CC.Boss.spawn(s);
   s.teams.forEach(t => s.damageHq(t, CC.HQ_HP * 3, CC.BOSS_TEAM, null));
@@ -185,4 +188,29 @@ test('raid: watched raids play out to a result, with friendly fire rare', () => 
   }
   assert.strictEqual(ended, 3, 'every raid ends');
   assert.ok(ff <= deaths * 0.15, 'allies cause only a small share of the deaths (' + ff + ' of ' + deaths + ')');
+});
+
+test('raid: after your base falls your squad fights on beside the allies', () => {
+  const w = bare({ startUnits: 3 });
+  const boss = CC.Boss.spawn(w);
+  boss.x = 0; boss.z = 0;
+  const mine = w.teamUnits(0, true);
+  assert.ok(mine.length > 0, 'you start with a squad');
+  w.damageHq(w.teams[0], CC.HQ_HP * 3, CC.BOSS_TEAM, null);
+  w.checkTeams();
+  assert.strictEqual(w.teams[0].alive, false, 'your base is gone');
+  assert.ok(mine.every(u => u.alive), 'your units survive the base');
+  assert.ok(w.playerUnit(), 'you still control a unit');
+  assert.strictEqual(w.padAt(w.teams[0].pad.x, w.teams[0].pad.z), null, 'your pad is gone');
+  // AI teams that lose their base send everyone at the boss
+  const red = w.teams[1];
+  w.damageHq(red, CC.HQ_HP * 3, CC.BOSS_TEAM, null);
+  w.checkTeams();
+  assert.strictEqual(w.result, null, 'one base still stands');
+  const reds = w.teamUnits(1, true).filter(u => !u.static);
+  assert.ok(reds.length > 0 && reds.every(u => u.alive && u.role === 'attack'), 'their squad goes after the boss');
+  // no backup troopers for a fallen base
+  w.teamUnits(0, true).forEach(u => w.killUnit(u, CC.BOSS_TEAM));
+  for (let i = 0; i < 60 * 30; i++) { w.update(1 / 60); if (w.result) break; }
+  assert.strictEqual(w.teamUnits(0, true).length, 0, 'no backup for a fallen base');
 });
