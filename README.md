@@ -1,6 +1,6 @@
 # Crate Clash
 
-A small 3D squad battle game that runs in your browser from local files. You lead one team, and the computer runs one or two rival teams. Crates parachute into the middle of the map. Carry them back, stack them on your base pad and turn the stack into new squad members, turrets, a tank or a rocket launcher. Destroy every enemy base to win.
+A small 3D squad battle game that runs in your browser from local files. You lead one team against one to three AI teams, or sit back and watch the AI teams fight each other. Crates parachute into the middle of the map. Carry them back, stack them on your base pad and turn the stack into new squad members, turrets, a tank or a rocket launcher. Destroy every enemy base to win.
 
 ## Play
 
@@ -17,15 +17,47 @@ Double-click `index.html`. No install, no server and no internet connection are 
 | Mouse wheel | Zoom |
 | M | Sound on or off |
 | H | Show or hide the controls panel |
-| P or Esc | Pause |
+| P or Esc | Pause menu |
+| R | Restart the match with the same setup (asks first) |
+| T | Leave the match and go back to team setup (asks first) |
 
 ## Before a match
 
 The title screen sets up the match, and the game remembers your choices:
 
 - **Team names and colours:** type a name for each team and click a colour. Eight colours are on offer and no two teams can share one; picking a colour another team wears swaps the two. An empty name uses the colour's name.
-- **Rivals:** one AI team for a duel, or two for a three-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it.
+- **Play or watch:** play your team, or pick **Watch the AI** and every team is run by the AI (see below).
+- **Rivals:** one AI team for a duel, two for a three-way fight or three for a four-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it. With four teams crates come a little faster.
+- **Plan for each AI team:** click the button at the end of an AI team's row to pick its plan, or leave it on Random plan for a different one each match (plans are listed under The AI teams).
+- **Map:** one of four environments, or Random for a different one each match.
 - **AI:** Easy, Normal or Hard. Hard aims better, thinks faster, attacks sooner and steals more; Easy shoots the nearest enemy and attacks late.
+
+**Reset setup to defaults** (asks first) puts names, colours, rivals, plans, map and difficulty back to the start.
+
+## Environments
+
+| Map | What is different |
+| --- | --- |
+| Green Hills | Grassy hills and a few mountains: the all-round map, with high ground near the middle. |
+| Dust Canyon | Canyon walls split the arena into lanes with narrow passes, and a tall mesa sits in the middle. Shots can't cross the walls, so flanking pays. |
+| Frostbite Pass | Pine groves block sight and paths. Deep snow drifts slow everyone down and the frozen pond in the middle is fast to cross. |
+| River Crossing | A river cuts the arena in two. Bridges cross it quickly, the shallow ford in the middle is slow, and shots fly over the water. |
+
+## Watching the AI
+
+Pick **Watch the AI** on the title screen and press Watch. Every team is AI-run, the scoreboard at the top left shows each team's plan, its current mood and its knockouts, and the feed reports when a team changes its mood or its plan.
+
+| Key | Action |
+| --- | --- |
+| 1 2 3 4 | Game speed 1x, 2x, 4x, 8x |
+| Space | Hold the match, or carry on |
+| Tab or Q | Follow the next team still in the match |
+| F | Follow the action (the camera finds the biggest fight) |
+| W A S D or arrows | Free camera |
+| Mouse wheel | Zoom |
+| P or Esc, R, T | Menu, restart, back to team setup |
+
+After 10 minutes a watched match goes into overtime: every base loses a little health each second and the AI teams attack more readily, so a match always ends, usually within about 16 minutes. The end screen names the winner and each team's plan, knockouts and builds.
 
 ## What a stack builds
 
@@ -83,10 +115,20 @@ The rivals size up the battlefield every few moments and decide what to do:
 - **Counter-build:** they build rockets and tanks against armour, heavies against swarms of troopers, and turrets when their base keeps getting raided.
 - **Fight smart:** focus fire on one target, finish off the wounded, go for targets their gun counters, dodge incoming grenades and shells, climb hills for high ground, kite enemies that can't shoot as far, and take cover when hurt.
 - **Retreat:** badly hurt units go home to heal and come back. Gatherers grab repair kits when their base is damaged and armory crates when they want a better gun.
-- **Personalities:** in a three-way match the first rival is a raider that attacks sooner and steals more, and the second is a builder that turtles behind turrets before hitting hard.
+- **Plans:** each AI team plays one plan, picked at random each match unless you chose one:
+  - **Balanced:** a bit of everything.
+  - **Rusher:** attacks early and often with cheap troopers and steals more.
+  - **Turtle:** digs in behind turrets, then hits hard with a big wave.
+  - **Hoarder:** steals crates from other pads and saves up for big builds.
+  - **Armored:** saves up for tanks and rocket launchers.
+  - **Flanker:** gathers its wave off to the side and hits the base from an angle.
+- **Mood:** during the match a team presses its lead when it is well ahead, digs in when its base is badly hurt, and rebuilds when its army is much smaller than its rivals'. After two failed attacks in a row it drops its plan and tries another.
+- **Ganging up:** when one team's army is far bigger than everyone else's, the others prefer it as their target.
+- **Every match differs:** the plans, a little boldness or caution of each team's own, the crate drops and the map all come from a fresh seed, so the same setup ends differently from round to round. A test plays many watched matches and checks that different teams win and that no plan wins nearly every time.
+
 ## Tests
 
-The game rules, terrain, the AI's choices, the team setup and a headless run of the browser code are covered by tests that run in Node 18 or later:
+The game rules, terrain, the four maps, the AI's choices and plans, watched matches, the team setup and headless runs of the browser code (playing, resets and watching) are covered by tests that run in Node 18 or later:
 
 ```
 node --test
@@ -96,7 +138,8 @@ node --test
 
 - `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation and the AI.
 - `js/render` draws the scene with Three.js.
-- `js/ui` handles input, the HUD, the setup screen and sound.
+- `js/core/maps.js` holds the four environments.
+- `js/ui` handles input, the HUD, the setup screen, the watch-mode camera and sound.
 - `js/main.js` ties it together with a fixed 60 Hz update loop.
 
 Three.js is MIT licensed; its license is in `js/vendor/three.LICENSE`.
