@@ -55,5 +55,6 @@ test('one AI team: the lone rival waits longer before its first attack', () => {
     return Infinity;
   }
   const duel = firstAttack(CC.makeTeams({ aiTeams: 1, teams: [{}, { strategy: 'balanced' }] }));
-  assert.ok(duel >= CC.DIFFICULTY.normal.firstAttack * 1.8 && duel < 400, 'first attack at ' + duel);
+  const earliest = CC.DIFFICULTY.normal.firstAttack * CC.AGGRO.firstAttack;
+  assert.ok(duel >= earliest * 1.8 && duel < 400, 'first attack at ' + duel);
 });

@@ -96,3 +96,16 @@ test('the same seed plays out the same way', () => {
   }
   assert.strictEqual(run(), run());
 });
+
+test('AI squads are bold: earlier first waves, wider eyes, fewer called-off attacks, later retreats', () => {
+  const a = CC.AGGRO;
+  assert.ok(a.firstAttack < 1 && a.edge < 1 && a.giveUp < 0.6 && a.engage > 1 && a.retreatAt < 1);
+  // a gatherer with nothing to fetch walks at an enemy 13 units away (farther than its plain look-out radius)
+  const w = new CC.World({ seed: 3, noAI: true, startUnits: 0, startCrates: 0, homeCrates: 0, map: 'hills', aiTeams: 1 });
+  CC.AI.init(w);
+  const me = w.spawnUnit(1, 'trooper', -10, 24);
+  w.spawnUnit(0, 'trooper', 3, 24);
+  const x0 = me.x;
+  for (let i = 0; i < 60 * 2; i++) { me.role = 'gather'; me.crateTarget = null; if (i % 10 === 0) CC.AI.act(w, me); w.update(1 / 60); }
+  assert.ok(me.x > x0 + 1, 'went after the enemy (moved ' + (me.x - x0).toFixed(1) + ')');
+});

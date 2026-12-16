@@ -26,6 +26,9 @@
   CC.REINFORCE_DELAY = 20;    // a team with fewer than REINFORCE_BELOW units gets a free trooper this often
   CC.REINFORCE_BELOW = 3;
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
+  // how hard every AI squad (yours included) fights: earlier and bolder waves, a wider eye for enemies,
+  // fewer called-off attacks, and later retreats to heal
+  CC.AGGRO = { firstAttack: 0.7, edge: 0.8, regroup: 8, rallyMax: 10, giveUp: 0.45, engage: 1.3, retreatAt: 0.75 };
   CC.AI_ATTACK_AFTER = 100;   // AI teams do not launch attacks before this time (Normal; see DIFFICULTY.firstAttack)
   CC.START_UNITS = 4;
   CC.OVERTIME = 600;          // watched matches: after 10 minutes every base crumbles ...

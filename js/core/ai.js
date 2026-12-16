@@ -459,15 +459,15 @@
     // one-on-one: the AI has no other team to distract it and gets half the crates, so it waits longer and wants a bigger edge
     var duel = world.teams.length === 2;
     AI.adapt(world, team, s);
-    var edge = wantedEdge(world, b) * (duel ? 1.1 : 1);
+    var edge = wantedEdge(world, b) * (duel ? 1.1 : 1) * CC.AGGRO.edge;
     if (b.mode === 'build') {
-      var firstAttack = (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) * (b.style.first || 1) * (duel ? 1.8 : 1);
+      var firstAttack = (world.difficulty.firstAttack || CC.AI_ATTACK_AFTER) * (b.style.first || 1) * (duel ? 1.8 : 1) * CC.AGGRO.firstAttack;
       var minWave = b.style.minWave + (duel ? 1 : 0) - (b.adapt === 'press' ? 1 : 0);
       // a tank counts for several troopers, so an army of a few big units can still go
       var waveSize = 0;
       mobile.forEach(function (u) { waveSize += Math.max(1, AI.power(u) / trooperPower()); });
       if (world.time < firstAttack || waveSize < minWave) return;
-      if (world.time - b.lastAttackEnd < 12) return; // regroup a moment after a wave
+      if (world.time - b.lastAttackEnd < CC.AGGRO.regroup) return; // regroup a moment after a wave
       var target = AI.chooseAttackTeam(world, team, s);
       if (target == null) return;
       var en = s.enemies.filter(function (e) { return e.id === target; })[0];
@@ -494,7 +494,7 @@
     if (b.wave === 'rally') {
       var rp = AI.rallyPoint(team, world);
       var ready = attackers.filter(function (u) { return CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
-      if (b.rallyT > 14 || (attackers.length > 0 && ready >= attackers.length * 0.7)) b.wave = 'go';
+      if (b.rallyT > CC.AGGRO.rallyMax || (attackers.length > 0 && ready >= attackers.length * 0.7)) b.wave = 'go';
     }
     var homeDefense = AI.powerNear(world, team.id, team.hq.x, team.hq.z, 18);
     var callOff = null;
@@ -509,7 +509,7 @@
       var thq = world.teams[b.attackTeam].hq;
       if (thq.hp > 0 && CC.pointBoxDist(c.x, c.z, thq) < 16) theirs += HQ_GUN_POWER;
       var nearlyDown = thq.hp < thq.maxHp * 0.25 && CC.pointBoxDist(c.x, c.z, thq) < 20;
-      if (ours < theirs * 0.6 && !nearlyDown) callOff = 'losing';
+      if (ours < theirs * CC.AGGRO.giveUp && !nearlyDown) callOff = 'losing';
     }
     if (callOff) {
       if (callOff === 'losing') b.failedWaves++;
@@ -572,6 +572,7 @@
    * True when engaging.
    */
   function engage(world, u, radius, leash) {
+    radius *= CC.AGGRO.engage;
     var e = enemiesNear(world, u.team, u.x, u.z, radius);
     if (!e) return false;
     if (leash && CC.dist(leash.x, leash.z, e.x, e.z) > leash.r) return false;
@@ -742,7 +743,7 @@
     }
     var team = world.teams[u.team];
     var frac = u.hp / u.maxHp;
-    var low = u.type === 'tank' ? 0.25 : 0.3;
+    var low = (u.type === 'tank' ? 0.25 : 0.3) * CC.AGGRO.retreatAt;
     if (u.retreating && (frac >= 0.8 || team.hq.hp <= 0)) u.retreating = false;
     if (!u.retreating && frac < low && !u.carrying && u.role !== 'build' && team.hq.hp > 0 &&
         CC.dist(u.x, u.z, team.hq.x, team.hq.z) > CC.BASE_HEAL_RADIUS - 2 && enemiesNear(world, u.team, u.x, u.z, 16)) {
