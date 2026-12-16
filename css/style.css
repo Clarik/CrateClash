@@ -89,3 +89,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #teams .sub { font-size: 12px; color: #b7c0cc; margin: 1px 0 2px 16px; }
 #teams .mood { color: #ffd27a; }
 .teamRow .strat { min-width: 92px; font-size: 12px; padding: 4px 8px; }
+
+/* Boss Raid: the boss's health bar across the top */
+#bossBar { left: 50%; transform: translateX(-50%); top: 12px; width: min(520px, 46vw); }
+#bossBar.hidden { display: none; }
+#bossBar .bossName { font-weight: 700; color: #ff9a5c; }
+#bossBar .right { float: right; font-weight: 400; }
+.bar.boss { height: 10px; position: relative; }
+.bar.boss > div { background: linear-gradient(90deg, #ff5a2c, #ffb347); }
+.bar.boss > i { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,0.55); }

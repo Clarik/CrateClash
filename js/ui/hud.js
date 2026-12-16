@@ -9,6 +9,8 @@
   function Hud(onOrder, onSpeed) {
     this.hudEl = $('hud');
     this.watchEl = $('watchBar');
+    this.bossEl = $('bossBar');
+    this.raid = false;
     this.onSpeed = onSpeed;
     this.watching = false;
     this.teamsEl = $('teams');
@@ -36,6 +38,34 @@
     this.watching = !!on;
     this.hudEl.classList.toggle('watch', this.watching);
     this.watchKey = null;
+  };
+
+  /** Boss Raid shows the boss's health bar across the top. */
+  Hud.prototype.setRaid = function (on) {
+    this.raid = !!on;
+    this.bossKey = null;
+    if (this.bossEl) this.bossEl.classList.toggle('hidden', !this.raid);
+  };
+
+  Hud.prototype.drawBoss = function (world) {
+    if (!this.raid || !this.bossEl) return;
+    var boss = world.boss, b = world.bossBrain;
+    var html;
+    if (!boss) {
+      var wait = Math.max(0, Math.ceil(CC.BOSS.arriveAt - world.time));
+      html = '<div class="bossName">' + esc(CC.BOSS.name) + ' <span class="dim">arrives in ' + Math.floor(wait / 60) + ':' + ('0' + wait % 60).slice(-2) + '. Stack up!</span></div>';
+    } else {
+      var frac = Math.max(0, boss.hp / boss.maxHp);
+      var state = !boss.alive ? 'Down!' : (b.enraged ? '<b class="warn">Enraged</b>' : 'Phase ' + b.phase + ' of 3');
+      var tgt = boss.alive && b.targetTeam != null ? world.teams[b.targetTeam] : null;
+      html = '<div class="bossName">' + esc(CC.BOSS.name) + ' <span class="dim">' + state + '</span>' +
+        (tgt ? '<span class="right dim">going for ' + teamTag(tgt) + (tgt.id === 0 && !this.watching ? ' (you)' : '') + '</span>' : '') + '</div>' +
+        '<div class="bar boss"><div style="width:' + (frac * 100).toFixed(1) + '%"></div>' +
+        '<i style="left:' + (CC.BOSS.phases[0] * 100) + '%"></i><i style="left:' + (CC.BOSS.phases[1] * 100) + '%"></i></div>';
+    }
+    if (html === this.bossKey) return;
+    this.bossKey = html;
+    this.bossEl.innerHTML = html;
   };
 
   Hud.prototype.drawWatch = function (world, spec) {
@@ -82,14 +112,31 @@
   Hud.prototype.handleEvents = function (world, events) {
     for (var i = 0; i < events.length; i++) {
       var e = events[i];
-      var t = e.team != null ? world.teams[e.team] : null;
+      var t = e.team != null ? world.teamOf(e.team) : null;
       switch (e.type) {
         case 'notice': this.notice(e.text); break;
         case 'built':
           this.log(teamTag(t) + ' built a ' + esc(e.name));
           if (e.team === 0) this.notice('Built: ' + e.name);
           break;
-        case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teams[e.target])); break;
+        case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teamOf(e.target))); break;
+        case 'bossArrive': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' has arrived!</b>'); this.notice('The ' + CC.BOSS.name + ' is here!'); break;
+        case 'bossPhase':
+          this.log('<b class="warn">' + esc(CC.BOSS.name) + (e.phase === 2 ? ' is firing rockets and calling drones' : ' is angry: faster, and more drones') + '</b>');
+          this.notice('Boss phase ' + e.phase);
+          break;
+        case 'bossEnrage': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' is enraged!</b>'); this.notice('Boss enraged!'); break;
+        case 'bossDrones': this.log(esc(CC.BOSS.name) + ' called ' + e.count + ' scrap drone' + (e.count > 1 ? 's' : '')); break;
+        case 'bossTarget': this.log(esc(CC.BOSS.name) + ' turns on ' + teamTag(world.teams[e.team]) + (e.team === 0 && !this.watching ? ': <b class="warn">your base!</b>' : '')); break;
+        case 'bossDown': this.log('<b class="good">The ' + esc(CC.BOSS.name) + ' is down!</b>'); break;
+        case 'friendlyFire':
+          if (this.watching || e.team === 0 || e.victim === 0) {
+            this.log(teamTag(t) + ' hit ' + (e.victim === 0 && !this.watching ? 'your squad' : teamTag(world.teams[e.victim])) + ' by mistake');
+          }
+          break;
+        case 'allyKill':
+          if (this.watching || e.team === 0 || e.victim === 0) this.log('<b class="warn">Friendly fire:</b> ' + teamTag(t) + ' knocked out a ' + teamTag(world.teams[e.victim]) + ' ' + esc(CC.UNIT_TYPES[e.unitType].name.toLowerCase()));
+          break;
         case 'hqDestroyed': this.log(teamTag(t) + ' base destroyed!'); break;
         case 'eliminated': this.log(teamTag(t) + ' is out of the game'); break;
         case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
@@ -128,6 +175,7 @@
     if (this.textT > 0) return;
     this.textT = 0.12;
     this.drawTeams(world);
+    this.drawBoss(world);
     if (!this.watching) {
       this.drawUnit(world);
       this.drawPad(world);
@@ -137,13 +185,17 @@
   };
 
   Hud.prototype.drawTeams = function (world) {
+    var raid = world.raid;
     this.teamsEl.innerHTML = world.teams.map(function (t) {
+      var score = raid ? Math.round(t.stats.bossDmg) + ' boss dmg' + (t.stats.allyKills ? ' · ' + t.stats.allyKills + ' ally KOs' : '') : t.stats.kills + ' KOs';
+      var sub = raid ? (t.isPlayer ? '' : esc(t.brain ? t.brain.style.name : '') + ' · ') + score
+        : (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + (t.alive && t.brain.adapt !== 'steady' ? ' · <span class="mood">' + esc(t.brain.adapt) + '</span>' : '') + (t.alive ? ' · ' + score : ''));
       var frac = t.alive ? t.hq.hp / t.hq.maxHp : 0;
       var units = world.teamUnits(t.id, true).length;
       return '<div class="team' + (t.alive ? '' : ' out') + '">' +
         '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
         '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : 'out') + '</span></div>' +
-        (t.isPlayer || !t.brain ? '' : '<div class="sub">' + esc(t.brain.style.name) + (t.alive && t.brain.adapt !== 'steady' ? ' · <span class="mood">' + esc(t.brain.adapt) + '</span>' : '') + (t.alive ? ' · ' + t.stats.kills + ' KOs' : '') + '</div>') +
+        (sub ? '<div class="sub">' + sub + '</div>' : '') +
         '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
     }).join('');
   };
@@ -204,8 +256,8 @@
     world.crates.forEach(function (cr) { if (cr.state !== 'pad') c.fillRect(px(cr.x) - 1.5, px(cr.z) - 1.5, 3, 3); });
     var me = world.playerUnit();
     world.units.forEach(function (u) {
-      c.fillStyle = world.teams[u.team].css;
-      var r = u.static ? 2.5 : (u.type === 'tank' ? 3.5 : 2.2);
+      c.fillStyle = world.teamOf(u.team).css;
+      var r = u.type === 'boss' ? 6 : (u.static ? 2.5 : (u.type === 'tank' ? 3.5 : 2.2));
       c.beginPath(); c.arc(px(u.x), px(u.z), r, 0, 7); c.fill();
     });
     if (me) {

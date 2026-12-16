@@ -22,9 +22,10 @@ var document = { getElementById: function (id) { return els[id] || (els[id] = el
 var win = el('window'); win.innerWidth = 1280; win.innerHeight = 720; win.devicePixelRatio = 1;
 var rafQ = [];
 var store = {};
-// 'map:<key>' or 'watch:<key>' starts with a saved setup on that map with three AI teams
-var preset = /^(map|watch):(\w+)$/.exec(process.argv[4] || '');
-if (preset) store['crateclash.setup'] = JSON.stringify({ mode: preset[1] === 'watch' ? 'watch' : 'play', map: preset[2], aiTeams: 3 });
+// 'map:<key>' or 'watch:<key>' starts with a saved setup on that map with three AI teams;
+// 'raid:<key>' and 'raidwatch:<key>' do the same for a Boss Raid, played or watched
+var preset = /^(map|watch|raid|raidwatch):(\w+)$/.exec(process.argv[4] || '');
+if (preset) store['crateclash.setup'] = JSON.stringify({ mode: /watch/.test(preset[1]) ? 'watch' : 'play', game: /raid/.test(preset[1]) ? 'raid' : 'versus', map: preset[2], aiTeams: preset[1] === 'raid' ? 2 : 3 });
 var sandbox = { console: console, document: document, window: win, Math: Math, Date: Date, setTimeout: setTimeout, clearTimeout: clearTimeout, performance: { now: function () { return Date.now(); } },
   localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = String(v); } },
   requestAnimationFrame: function (f) { rafQ.push(f); return rafQ.length; }, navigator: { userAgent: 'node' }, AudioContext: undefined, Float32Array: Float32Array, Uint8Array: Uint8Array, Uint8ClampedArray: Uint8ClampedArray, Uint16Array: Uint16Array, Uint32Array: Uint32Array, Int32Array: Int32Array, Int8Array: Int8Array, Int16Array: Int16Array, Float64Array: Float64Array, ArrayBuffer: ArrayBuffer, DataView: DataView, Map: Map, Set: Set, WeakMap: WeakMap, Symbol: Symbol, Promise: Promise, Error: Error, JSON: JSON };
@@ -64,12 +65,49 @@ if (process.argv[4] === 'setup') {
   opts.children[7].fire('click');                   // Hard
   mapRow.children[4].fire('click');                 // River Crossing
   rows[1].children[3].fire('click');                // AI 1: from a random plan to the first named one
+  var modeRow = box.children[0];
+  modeRow.children[4].fire('click');                // Boss Raid
+  if (opts.children[0].textContent !== 'Allies:') throw new Error('in a raid the AI teams are allies: ' + opts.children[0].textContent);
   var firstPlan = sandbox.CC.STRATEGY_KEYS[0];
   var saved = JSON.parse(store['crateclash.setup']);
+  if (saved.game !== 'raid') throw new Error('raid not saved');
   if (saved.aiTeams !== 1 || saved.difficulty !== 'hard' || saved.teams[0].name !== 'Crate Crew' ||
       saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river' || saved.teams[1].strategy !== firstPlan) throw new Error('setup not saved: ' + store['crateclash.setup']);
   if (!rows[2].classList.contains('off') || !rows[3].classList.contains('off')) throw new Error('unused team rows should be greyed out');
   console.log('setup ' + store['crateclash.setup']);
+}
+if (preset && /raid/.test(preset[1])) {
+  // a Boss Raid, played (you do nothing, your allies fight) or watched at 8x, to its end
+  var bossBar = document.getElementById('bossBar');
+  var need = function (ok, what) { if (!ok) throw new Error(what + ' | boss bar: ' + bossBar.innerHTML); };
+  var watchingRaid = preset[1] === 'raidwatch';
+  document.getElementById('startBtn').fire('click');
+  frames(30);
+  need(!hidden('bossBar') && /arrives in/.test(bossBar.innerHTML), 'boss bar should count down to the boss');
+  if (watchingRaid) { key('4', true); key('4', false); }
+  var m = 0;
+  while (!/Phase/.test(bossBar.innerHTML) && m < 3000) { frames(10, null, 100); m += 10; }
+  need(/Phase 1 of 3/.test(bossBar.innerHTML), 'boss bar should show the boss once it arrives');
+  if (!watchingRaid) {
+    // fire a few shots at it, then leave the fight to the allies
+    var cv = document.getElementById('game');
+    cv.fire('mousemove', { clientX: 640, clientY: 330 }); cv.fire('mouseenter');
+    cv.fire('mousedown', { button: 0, clientX: 640, clientY: 330 });
+    frames(120);
+    cv.fire('mouseup', { button: 0 });
+  }
+  m = 0;
+  while (hidden('endOv') && m < 9000) { frames(50, null, 100); m += 50; }
+  need(!hidden('endOv'), 'the raid should end');
+  var rt = document.getElementById('endTitle').textContent;
+  need(/^Raid (cleared!|failed)$/.test(rt), 'end screen should say how the raid went: ' + rt);
+  need(/boss/.test(document.getElementById('endStats').textContent), 'end stats should list damage to the boss');
+  console.log('raid ended: ' + rt + ' | ' + document.getElementById('endText').textContent + ' | ' + document.getElementById('endStats').textContent);
+  key('r', true); key('r', false); frames(30);
+  need(hidden('endOv') && /arrives in/.test(bossBar.innerHTML), 'R should start a new raid');
+  frames(60 * Number(process.argv[3] || 10));
+  console.log('OK');
+  process.exit(0);
 }
 if (preset && preset[1] === 'watch') {
   // watch the AI: camera modes, speeds, hold, then let the match run to its end at 8x

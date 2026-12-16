@@ -99,6 +99,7 @@
     this.fxGeo = {
       ball: new THREE.SphereGeometry(1, 16, 10),
       ring: new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2),
+      disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
       cube: new THREE.BoxGeometry(0.18, 0.18, 0.18)
     };
   };
@@ -191,10 +192,10 @@
       seen[u.id] = true;
       var o = self.unitObjs.get(u.id);
       if (!o) {
-        o = self.makeUnitObj(u, world.teams[u.team]);
+        o = self.makeUnitObj(u, world.teamOf(u.team));
         self.unitObjs.set(u.id, o);
         self.scene.add(o.root);
-        self.spawnRing(u.x, u.z, world.teams[u.team].color, 1.5);
+        self.spawnRing(u.x, u.z, world.teamOf(u.team).color, u.type === 'boss' ? 8 : 1.5);
       }
       o.root.position.set(u.x, CC.heightAt(u.x, u.z), u.z);
       var m = o.model;
@@ -211,7 +212,15 @@
       // walk animation
       var moving = Math.min(1, Math.sqrt(u.vx * u.vx + u.vz * u.vz) / Math.max(1, u.speed));
       for (var i = 0; i < m.legs.length; i++) m.legs[i].rotation.x = Math.sin(u.walk * 3 + i * Math.PI) * 0.7 * moving;
-      if (m.legs.length) m.body.position.y = Math.abs(Math.sin(u.walk * 3)) * 0.06 * moving;
+      if (m.boss) {
+        for (var bl = 0; bl < m.legs.length; bl++) m.legs[bl].rotation.x = Math.sin(u.walk * 1.5 + bl * Math.PI) * 0.45 * moving;
+        // crouch while winding up a stomp
+        var wind = world.bossBrain && world.bossBrain.windup && u.alive;
+        m.body.position.y = wind ? -0.5 : Math.abs(Math.sin(u.walk * 1.5)) * 0.15 * moving;
+      } else if (m.rotor) {
+        m.rotor.rotation.y += dt * 25;
+        m.body.position.y = Math.sin(self.time * 4 + u.id) * 0.12;
+      } else if (m.legs.length) m.body.position.y = Math.abs(Math.sin(u.walk * 3)) * 0.06 * moving;
       if (m.rocket) m.rocket.visible = u.weapon === 'rocket';
       m.torsoMat.emissive.setHex(u.flash > 0 ? 0xffffff : 0x000000);
       m.torsoMat.emissiveIntensity = u.flash > 0 ? 0.7 : 0;
@@ -248,9 +257,9 @@
     world.projectiles.forEach(function (p) {
       seenS[p.id] = true;
       var o = self.shotObjs.get(p.id);
-      if (!o) { o = self.makeShot(p, world.teams[p.team]); self.shotObjs.set(p.id, o); self.scene.add(o); }
+      if (!o) { o = self.makeShot(p, world.teamOf(p.team)); self.shotObjs.set(p.id, o); self.scene.add(o); }
       o.position.set(p.x, p.y, p.z);
-      if (p.weapon === 'rocket' || p.weapon === 'sniper') o.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
+      if (p.weapon === 'rocket' || p.weapon === 'sniper' || p.weapon === 'bossRocket') o.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
     });
     this.shotObjs.forEach(function (o, id) {
       if (!seenS[id]) { self.scene.remove(o); if (o.material) o.material.dispose(); self.shotObjs.delete(id); }
@@ -306,6 +315,13 @@
     this.camPos.lerp(want, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
+    // a short shake when the boss lands or stomps
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      var amp = this.shake * 0.5;
+      this.camera.position.x += (Math.random() - 0.5) * amp;
+      this.camera.position.y += (Math.random() - 0.5) * amp;
+    }
     this.camera.lookAt(this.camLook);
   };
 
@@ -313,7 +329,7 @@
     var root = new THREE.Group();
     var model = CC.makeUnitModel(u.type, team.color);
     root.add(model.group);
-    var barW = u.type === 'tank' ? 1.8 : (u.type === 'heavy' || u.type === 'turret' ? 1.3 : 1.0);
+    var barW = u.type === 'boss' ? 0 : (u.type === 'tank' ? 1.8 : (u.type === 'heavy' || u.type === 'turret' ? 1.3 : 1.0));
     var bar = new THREE.Group();
     bar.position.y = u.height + (u.type === 'tank' ? 0.4 : 0.55);
     var bg = new THREE.Mesh(new THREE.PlaneGeometry(barW + 0.08, 0.18), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -321,7 +337,7 @@
     fill.position.z = 0.01;
     bar.add(bg); bar.add(fill);
     bar.renderOrder = 10;
-    root.add(bar);
+    if (u.type !== 'boss') root.add(bar); // the boss's health is the big bar at the top of the screen
     return { root: root, model: model, bar: bar, fill: fill, barW: barW };
   };
 
@@ -332,7 +348,9 @@
       case 'minigun': geo = g.tiny; color = light; break;
       case 'grenade': geo = g.big; color = new THREE.Color(0x3e5530); break;
       case 'cannon': geo = g.big; color = new THREE.Color(0x2b2f36); break;
-      case 'rocket': geo = g.rocket; color = new THREE.Color(0xd94b3b); break;
+      case 'rocket': case 'bossRocket': geo = g.rocket; color = new THREE.Color(0xd94b3b); break;
+      case 'bossCannon': geo = g.big; color = new THREE.Color(0x1d1f24); break;
+      case 'droneGun': geo = g.small; color = new THREE.Color(0xff9a5c); break;
       case 'sniper': geo = g.tracer; color = new THREE.Color(0xfff6c2); break;
       case 'scatter': geo = g.pellet; color = new THREE.Color(0xffe08a); break;
       default: geo = g.small; color = light;
@@ -384,6 +402,14 @@
     this.addFx(ring, 0.5, function (o, t) { o.scale.setScalar(0.2 + t * r); o.material.opacity = 0.7 * (1 - t); });
   };
 
+  /** A red circle on the ground that fills in while the boss winds up a stomp. */
+  Renderer.prototype.spawnWarning = function (x, z, r, life) {
+    var disc = new THREE.Mesh(this.fxGeo.disc, new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.25, depthWrite: false }));
+    disc.position.set(x, CC.heightAt(x, z) + 0.1, z);
+    disc.scale.setScalar(r);
+    this.addFx(disc, life, function (o, t) { o.material.opacity = 0.25 + 0.45 * t; });
+  };
+
   Renderer.prototype.spawnSmoke = function (x, y, z) {
     var puff = new THREE.Mesh(this.fxGeo.ball, new THREE.MeshBasicMaterial({ color: 0x6b6b6b, transparent: true, opacity: 0.45, depthWrite: false }));
     puff.position.set(x + (Math.random() - 0.5) * 1.2, y, z + (Math.random() - 0.5) * 1.2);
@@ -423,10 +449,18 @@
       switch (e.type) {
         case 'explosion': this.spawnExplosion(e.x, e.z, e.r); break;
         case 'impact': this.spawnSpark(e.x, e.y, e.z); break;
-        case 'death': this.spawnDebris(e.x, e.z, world.teams[e.team].color, e.unitType === 'tank' ? 18 : 10); this.spawnExplosion(e.x, e.z, e.unitType === 'tank' ? 3 : 1.4); break;
+        case 'death': {
+          var big = e.unitType === 'boss' ? 4 : (e.unitType === 'tank' ? 2 : 1);
+          this.spawnDebris(e.x, e.z, world.teamOf(e.team).color, 10 * big);
+          this.spawnExplosion(e.x, e.z, big === 4 ? 9 : (big === 2 ? 3 : 1.4));
+          break;
+        }
+        case 'bossWindup': this.spawnWarning(e.x, e.z, e.r, e.t); break;
+        case 'bossStomp': this.spawnRing(e.x, e.z, 0xff7a3d, e.r * 1.1); this.spawnRing(e.x, e.z, 0x3a2e22, e.r); this.shake = 0.5; break;
         case 'hqDestroyed': this.spawnExplosion(e.x, e.z, 6); this.spawnDebris(e.x, e.z, world.teams[e.team].color, 24); break;
         case 'crateLand': this.spawnRing(e.x, e.z, 0xcbb98a, 1.6); break;
         case 'built': this.spawnRing(e.x, e.z, world.teams[e.team].color, 3.5); break;
+        case 'bossArrive': this.spawnRing(e.x, e.z, 0xff7a3d, 10); this.spawnExplosion(e.x, e.z, 5); this.shake = 0.6; break;
         case 'repaired': this.spawnRing(e.x, e.z, 0x4ade80, 9); break;
         case 'armory': this.spawnRing(e.x, e.z, 0xfacc15, 2.5); break;
         case 'shot':

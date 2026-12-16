@@ -178,7 +178,76 @@
     return { group: g, body: body, legs: [], torsoMat: torsoMat, rocket: null, head: turret, hull: body, tankTurret: turret, barrel: barrel };
   }
 
+  var RUST = 0x8a5a3c, GLOW = 0xff7a3d;
+
+  /** The Junk Titan: a lumbering scrap robot built from crates and plates, with a mortar on its back. */
+  function makeBoss(color) {
+    var g = new THREE.Group();
+    var body = new THREE.Group();
+    g.add(body);
+    var torsoMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.8, metalness: 0.2, flatShading: true, emissive: 0x000000 });
+    var legs = [];
+    [-1, 1].forEach(function (s) {
+      var pivot = new THREE.Group();
+      pivot.position.set(s * 0.95, 2.0, 0);
+      pivot.add(box(0.9, 2.0, 1.0, mat(DARK), 0, -1.0, 0));
+      pivot.add(box(1.2, 0.35, 1.5, mat(METAL), 0, -1.85, 0.15));
+      pivot.add(box(0.7, 0.5, 0.2, mat(RUST), 0, -0.9, 0.55));
+      body.add(pivot);
+      legs.push(pivot);
+    });
+    body.add(box(2.6, 0.4, 1.6, mat(DARK), 0, 2.15, 0));
+    body.add(box(3.0, 1.9, 1.9, torsoMat, 0, 3.2, 0));
+    // crates welded on as armour
+    body.add(box(0.9, 0.9, 0.9, mat(0xb08850), -1.15, 3.7, 0.7));
+    body.add(box(0.8, 0.8, 0.8, mat(0x9c7a48), 1.2, 2.7, 0.75));
+    body.add(box(1.4, 0.3, 0.12, mat(RUST), 0.2, 3.0, 0.98));
+    // head with one big glowing eye
+    var head = new THREE.Group();
+    head.position.set(0, 4.45, 0.2);
+    head.add(box(1.3, 0.8, 1.1, mat(METAL), 0, 0, 0));
+    head.add(box(0.9, 0.3, 0.08, mat(VISOR, { emissive: GLOW, emissiveIntensity: 1.2, roughness: 0.3 }), 0, 0.05, 0.56));
+    body.add(head);
+    // arms: a claw on one side, a scrap fist on the other
+    [-1, 1].forEach(function (s) {
+      var arm = box(0.55, 1.9, 0.6, mat(shade(color, 0.8)), s * 1.85, 2.9, 0.2);
+      arm.rotation.x = -0.35;
+      body.add(arm);
+      body.add(box(0.8, 0.7, 0.8, mat(s < 0 ? RUST : METAL), s * 1.9, 1.95, 0.55));
+    });
+    // the mortar on its back
+    var mortar = cyl(0.42, 0.5, 1.6, mat(DARK), 10);
+    mortar.position.set(0.7, 4.4, -0.55);
+    mortar.rotation.x = -0.5;
+    body.add(mortar);
+    var rack = box(0.7, 0.6, 0.7, mat(0x6b7280), -0.8, 4.2, -0.6);
+    body.add(rack);
+    return { group: g, body: body, legs: legs, torsoMat: torsoMat, rocket: null, head: head, boss: true };
+  }
+
+  /** A small hovering scrap drone with a glowing eye and a spinning rotor. */
+  function makeDrone(color) {
+    var g = new THREE.Group();
+    var body = new THREE.Group();
+    g.add(body);
+    var torsoMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.6, metalness: 0.3, flatShading: true, emissive: 0x000000 });
+    var core = shadowed(new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), torsoMat));
+    core.position.y = 1.0;
+    body.add(core);
+    body.add(box(0.26, 0.12, 0.06, mat(VISOR, { emissive: GLOW, emissiveIntensity: 1.2 }), 0, 1.02, 0.3));
+    var rotor = new THREE.Group();
+    rotor.position.y = 1.42;
+    rotor.add(box(1.1, 0.04, 0.12, mat(DARK), 0, 0, 0));
+    rotor.add(box(0.12, 0.04, 1.1, mat(DARK), 0, 0, 0));
+    body.add(rotor);
+    var gun = box(0.08, 0.08, 0.4, mat(DARK), 0, 0.8, 0.3);
+    body.add(gun);
+    return { group: g, body: body, legs: [], torsoMat: torsoMat, rocket: null, head: core, rotor: rotor };
+  }
+
   CC.makeUnitModel = function (type, teamColor) {
+    if (type === 'boss') return makeBoss(teamColor);
+    if (type === 'drone') return makeDrone(teamColor);
     if (type === 'turret') return makeTurret(teamColor);
     if (type === 'tank') return makeTank(teamColor);
     return makeBot(type, teamColor);

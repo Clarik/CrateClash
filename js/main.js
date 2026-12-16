@@ -41,10 +41,11 @@
   function newGame() {
     var mapKey = CC.resolveMap(setup);
     watching = setup.mode === 'watch';
-    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, teams: CC.makeTeams(setup, mapKey) });
+    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, raid: setup.game === 'raid', teams: CC.makeTeams(setup, mapKey) });
     renderer.build(world);
     hud.reset();
     hud.setWatching(watching);
+    hud.setRaid(world.raid);
     var keepSpeed = spec.speedIdx;
     spec.reset();
     spec.speedIdx = keepSpeed;
@@ -188,6 +189,7 @@
   function showEnd(result) {
     ended = true;
     document.getElementById('againText').textContent = watching ? 'Watch again' : 'Play again';
+    if (world.raid) { showRaidEnd(); return; }
     if (watching) { showWatchEnd(); return; }
     var t = world.teams[0];
     var mins = Math.floor(world.time / 60), secs = Math.floor(world.time % 60);
@@ -201,6 +203,28 @@
   }
 
   function clock(s) { var m = Math.floor(s / 60), x = Math.floor(s % 60); return m + ':' + (x < 10 ? '0' : '') + x; }
+
+  /** End of a Boss Raid, played or watched: did the boss fall, who hurt it most, and how often allies hit each other. */
+  function showRaidEnd() {
+    var won = world.raidResult === 'win';
+    var boss = world.boss;
+    document.getElementById('endTitle').textContent = won ? 'Raid cleared!' : 'Raid failed';
+    var text;
+    if (won) text = 'The ' + CC.BOSS.name + ' is scrap after ' + clock(world.time) + '.';
+    else if (!boss) text = 'The bases fell before the ' + CC.BOSS.name + ' even arrived.';
+    else {
+      var left = Math.round(100 * boss.hp / boss.maxHp);
+      text = (watching ? 'Every base fell' : 'Your base fell') + ' with the ' + CC.BOSS.name + ' at ' + left + '% health.';
+    }
+    var ff = world.ff.kills;
+    text += ' ' + (ff === 0 ? 'No ally was knocked out by friendly fire.' : ff + ' ' + (ff === 1 ? 'unit was' : 'units were') + ' knocked out by allies.');
+    document.getElementById('endText').textContent = text;
+    var best = world.teams.slice().sort(function (a, b) { return b.stats.bossDmg - a.stats.bossDmg; });
+    document.getElementById('endStats').textContent = CC.DIFFICULTY[world.difficultyKey].name + ' boss · ' + best.map(function (t) {
+      return t.name + ': ' + Math.round(t.stats.bossDmg) + ' damage to the boss' + (t.stats.allyKills ? ', ' + t.stats.allyKills + ' allies hit down' : '');
+    }).join(' · ');
+    endOv.classList.remove('hidden');
+  }
 
   /** End of a watched match: who was left standing, and how every team did. */
   function showWatchEnd() {

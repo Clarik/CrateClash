@@ -27,3 +27,15 @@ test('watch the AI: camera keys, speeds, hold, a whole match to its winner, then
   assert.match(out, /watch ended: (.+ wins!|Draw)/);
   assert.match(out, /OK\s*$/);
 });
+
+test('Boss Raid, played: boss bar counts down, the boss arrives, the raid ends cleared or failed, then plays again', function () {
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '10', 'raid:hills'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(out, /raid ended: Raid (cleared!|failed)/);
+  assert.match(out, /OK\s*$/);
+});
+
+test('Boss Raid, watched at 8x on River Crossing: runs to its end', function () {
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '10', 'raidwatch:river'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(out, /raid ended: Raid (cleared!|failed)/);
+  assert.match(out, /OK\s*$/);
+});

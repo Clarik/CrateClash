@@ -16,9 +16,9 @@
       var score = 0;
       for (var i = 0; i < units.length; i++) {
         var o = units[i];
-        if (o.team !== u.team && CC.dist(u.x, u.z, o.x, o.z) < R) score += o.type === 'tank' ? 2 : 1;
+        if (world.hostile(o.team, u.team) && CC.dist(u.x, u.z, o.x, o.z) < R + (o.type === 'boss' ? 6 : 0)) score += o.type === 'boss' ? 4 : (o.type === 'tank' ? 2 : 1);
       }
-      world.teams.forEach(function (t) { if (t.id !== u.team && t.alive && CC.dist(u.x, u.z, t.hq.x, t.hq.z) < R) score += 2; });
+      world.teams.forEach(function (t) { if (world.hostile(t.id, u.team) && t.alive && CC.dist(u.x, u.z, t.hq.x, t.hq.z) < R) score += 2; });
       if (score > bestScore) { bestScore = score; best = u; }
     });
     if (best) {

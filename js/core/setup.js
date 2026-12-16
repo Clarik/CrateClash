@@ -27,6 +27,7 @@
   CC.defaultSetup = function () {
     return {
       mode: 'play',          // 'play' or 'watch' (spectator: every team is AI)
+      game: 'versus',        // 'versus' (every team for itself) or 'raid' (every team against the boss)
       map: 'hills',          // a CC.MAPS key or 'random'
       aiTeams: 2,            // AI opponents, 1 to 3
       difficulty: 'normal',
@@ -55,6 +56,7 @@
     s = s && typeof s === 'object' ? s : {};
     var out = {
       mode: s.mode === 'watch' ? 'watch' : 'play',
+      game: s.game === 'raid' ? 'raid' : 'versus',
       map: s.map === 'random' || (CC.MAPS && CC.MAPS[s.map]) ? s.map : 'hills',
       aiTeams: s.aiTeams === 1 || s.aiTeams === 2 || s.aiTeams === 3 ? s.aiTeams : 2,
       difficulty: CC.DIFFICULTY && CC.DIFFICULTY[s.difficulty] ? s.difficulty : 'normal',

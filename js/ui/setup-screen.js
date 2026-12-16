@@ -33,6 +33,15 @@
       modeRow.appendChild(b);
       return b;
     });
+    // what kind of match: every team for itself, or everyone against the boss
+    modeRow.appendChild(node('span', 'dim gap', 'Game:'));
+    this.gameBtns = [['versus', 'Versus'], ['raid', 'Boss Raid']].map(function (m) {
+      var b = node('button', 'ghost', m[1]);
+      b.title = m[0] === 'raid' ? 'Every team works together against one giant boss. Shots hurt allies too.' : 'Every team for itself: last base standing wins.';
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.game = m[0]; self.changed(); });
+      modeRow.appendChild(b);
+      return b;
+    });
     this.box.appendChild(modeRow);
 
     this.labels = [];
@@ -48,7 +57,8 @@
       opts.appendChild(b);
       return b;
     });
-    opts.appendChild(node('span', 'dim gap', 'AI:'));
+    this.diffLabel = node('span', 'dim gap', 'AI:');
+    opts.appendChild(this.diffLabel);
     this.diffBtns = ['easy', 'normal', 'hard'].map(function (d) {
       var b = node('button', 'ghost', CC.DIFFICULTY[d].name);
       b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.difficulty = d; self.changed(); });
@@ -156,12 +166,15 @@
       });
     });
     var watch = s.mode === 'watch';
-    this.countLabel.textContent = watch ? 'Teams:' : 'Rivals:';
+    var raid = s.game === 'raid';
+    this.countLabel.textContent = watch ? 'Teams:' : (raid ? 'Allies:' : 'Rivals:');
+    this.diffLabel.textContent = raid ? 'Boss:' : 'AI:';
     this.countBtns.forEach(function (b, k) {
       b.classList.toggle('on', k + 1 === s.aiTeams);
       b.textContent = String(watch ? k + 2 : k + 1);
-      b.title = watch ? (k + 2) + ' AI teams' : (k + 1) + ' AI ' + (k === 0 ? 'team' : 'teams');
+      b.title = watch ? (k + 2) + ' AI teams' : (k + 1) + ' AI ' + (raid ? (k === 0 ? 'ally' : 'allies') : (k === 0 ? 'team' : 'teams'));
     });
+    this.gameBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'versus' : 'raid') === s.game); });
     this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
     this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
     this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });
