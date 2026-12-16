@@ -81,6 +81,8 @@
     if (CC.AI && !this.noAI) CC.AI.init(this);
   }
 
+  World.prototype.hqHp = function () { return this.raid ? CC.RAID_HQ_HP : CC.HQ_HP; };
+
   World.prototype.makeTeam = function (t) {
     var bx = t.base.x, bz = t.base.z;
     var len = Math.sqrt(bx * bx + bz * bz) || 1;
@@ -91,7 +93,7 @@
       style: t.style || 'balanced',
       alive: true,
       dir: { x: dx, z: dz },
-      hq: { x: bx, z: bz, w: 4, d: 4, h: 3, hp: CC.HQ_HP, maxHp: CC.HQ_HP, team: t.id, kind: 'hq', cooldown: 0, aim: 0 },
+      hq: { x: bx, z: bz, w: 4, d: 4, h: 3, hp: this.hqHp(), maxHp: this.hqHp(), team: t.id, kind: 'hq', cooldown: 0, aim: 0 },
       pad: { x: bx + dx * 7, z: bz + dz * 7, r: CC.PAD_RADIUS, crates: [], team: t.id },
       spawn: { x: bx + dx * 4 + px * 3, z: bz + dz * 4 + pz * 3 },
       turretSlots: [

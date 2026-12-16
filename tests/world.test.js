@@ -173,3 +173,11 @@ test('a full squad cannot build more mobile units, and turrets need a free slot'
   for (let k = 0; k < 5; k++) { groundCrate(w, u.x, u.z); w.tryPickup(u); w.tryDrop(u); }
   assert.ok(!w.tryBuild(u).ok, 'no free turret slot');
 });
+
+test('bases are weaker in a versus match than in Boss Raid, so 1-on-1 stays short', () => {
+  const v = new CC.World({ seed: 2, noAI: true });
+  const r = new CC.World({ seed: 2, noAI: true, raid: true, map: 'hills' });
+  assert.ok(CC.HQ_HP < CC.RAID_HQ_HP);
+  for (const t of v.teams) { assert.strictEqual(t.hq.hp, CC.HQ_HP); assert.strictEqual(t.hq.maxHp, CC.HQ_HP); }
+  for (const t of r.teams) { assert.strictEqual(t.hq.hp, CC.RAID_HQ_HP); assert.strictEqual(t.hq.maxHp, CC.RAID_HQ_HP); }
+});

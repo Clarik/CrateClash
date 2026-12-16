@@ -78,7 +78,7 @@ Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, o
 - **Winning and losing:** you win when the boss falls and lose only when every base has fallen. If your base falls first, you lose your pad and your backup troopers, but you keep the units you have and fight on beside your allies (and if your squad is wiped out too, the camera follows the fight). AI teams that lose their base send everything they have left at the boss. A watched raid ends the same way.
 - **No stealing:** in a raid nobody takes crates from an ally's pad.
 
-In simulation on Normal (v4.2 rules: slower, dodgeable shots, bolder AI squads, the knife lunge), AI-only raids were won about 6 to 7 times in 10 with two, three or four teams; Easy was won every time, and Hard about half the time with three teams and 2 times in 3 with two. A raid usually lasts about four minutes. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
+In simulation on Normal (v4.2 rules: slower, dodgeable shots, bolder AI squads, the knife lunge; raid bases keep their full health), AI-only raids were won about 6 to 7 times in 10 with two, three or four teams; Easy was won every time, and Hard about half the time with three teams and 2 times in 3 with two. A raid usually lasts about four minutes. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
 
 ## What a stack builds
 
@@ -98,6 +98,7 @@ A pad holds up to 6 crates and a team can have up to 10 mobile units. You can st
 ## Rules worth knowing
 
 - Each base has a gun on its roof that shoots at nearby enemies.
+- A base has half the health in a normal match that it has in Boss Raid, so a one-on-one match is usually decided in about 4 to 5 minutes (in simulation, AI duels averaged about 4.5 minutes, and three-way fights about 11). In a raid the bases need the extra health to hold off the Titan.
 - A team that drops below 3 units gets a free trooper every 20 seconds. A team that is wiped out gets one straight away, unless it got one in the last 30 seconds.
 - A team is out only when its base is destroyed. Your squad dying is not the end, but losing your base is.
 - Your squad mates follow your order. Gather is the default: they collect crates and stack them on your pad, and rush home to defend when enemies get close. They build what is on your build list, and a full pad; anything else is yours to build with B.

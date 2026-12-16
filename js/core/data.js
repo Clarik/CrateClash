@@ -22,7 +22,8 @@
   CC.MOBILE_CAP = 10;         // mobile units per team
   CC.TURRET_CAP = 3;
   CC.BUILD_COOLDOWN = 1.0;
-  CC.HQ_HP = 2000;
+  CC.HQ_HP = 1000;            // base health in a versus match (lower keeps 1-on-1 near 4-5 minutes)
+  CC.RAID_HQ_HP = 2000;       // base health in Boss Raid, where the Titan has to be held off
   CC.REINFORCE_DELAY = 20;    // a team with fewer than REINFORCE_BELOW units gets a free trooper this often
   CC.REINFORCE_BELOW = 3;
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
