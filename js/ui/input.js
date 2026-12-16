@@ -27,7 +27,7 @@
       var map = {
         e: 'carry', b: 'build', tab: 'cycle', q: 'cycle',
         '1': 'follow', '2': 'defend', '3': 'attack', '4': 'gather',
-        f: 'action', ' ': 'hold', h: 'hints', p: 'pause', escape: 'pause', r: 'restart', t: 'toSetup', enter: 'start', y: 'yes', n: 'no'
+        f: 'action', ' ': 'hold', h: 'hints', k: 'keyBar', p: 'pause', escape: 'pause', r: 'restart', t: 'toSetup', enter: 'start', y: 'yes', n: 'no'
       };
       var act = map[k];
       if (act && self.actions[act]) self.actions[act]();

@@ -1,0 +1,55 @@
+/* Crate Clash - the always-visible shortcut bar and the one-line tip for what you can do right now (no DOM, so tests can run it). */
+(function (root) {
+  'use strict';
+  var CC = root.CC || (root.CC = {});
+
+  /** The most-used keys, short enough for one line. Each entry is [keys, what they do]. */
+  CC.keyBar = function (watching) {
+    if (watching) {
+      return [['1-4', 'speed'], ['Space', 'hold'], ['Tab', 'next team'], ['F', 'follow action'], ['WASD', 'camera'], ['H', 'help'], ['K', 'hide bar']];
+    }
+    return [['WASD', 'move'], ['Click', 'shoot'], ['F', 'knife'], ['E', 'carry'], ['B', 'build'], ['Tab', 'switch'], ['1-4', 'orders'], ['H', 'help'], ['K', 'hide bar']];
+  };
+
+  /**
+   * What the player can do this moment, most urgent first, as { key, text } (key may be null),
+   * or null when there is nothing worth saying.
+   */
+  CC.contextTip = function (world) {
+    if (world.spectator || world.result) return null;
+    var u = world.playerUnit();
+    var team = world.teams[0];
+    if (!u) {
+      if (world.raid && !team.alive) return { key: null, text: 'Your base and squad are gone. Watching your allies.' };
+      return null;
+    }
+    var boss = world.boss;
+    if (boss && boss.alive && world.bossBrain && world.bossBrain.windup && CC.dist(u.x, u.z, boss.x, boss.z) < CC.BOSS.stompRange + 2) {
+      return { key: null, text: 'Step back! The boss is about to stomp.' };
+    }
+    var w = CC.WEAPONS[u.weapon];
+    if (u.slam) return { key: null, text: 'Hammer coming down...' };
+    // an enemy at arm's length: the knife
+    if (u.knife && !w.melee && !u.carrying && world.knifeTarget(u)) return { key: 'F', text: 'stab with your knife' };
+    var onPad = team.alive && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;
+    if (u.carrying) {
+      if (u.carrying.kind === 'repair') return onPad ? { key: 'E', text: 'drop the kit to repair your base' } : { key: null, text: 'Take the repair kit to your pad' };
+      if (!team.alive) return { key: 'E', text: 'drop the crate (your pad is gone)' };
+      return onPad ? { key: 'E', text: 'stack the crate on your pad' } : { key: null, text: 'Carry the crate to your pad, then press E' };
+    }
+    if (onPad && team.pad.crates.length > 0) {
+      return { key: 'B', text: 'build a ' + CC.RECIPES[team.pad.crates.length].name + ' (' + team.pad.crates.length + ' crates)' };
+    }
+    if (u.canCarry) {
+      for (var i = 0; i < world.crates.length; i++) {
+        var c = world.crates[i];
+        if (c.state === 'ground' && CC.dist(u.x, u.z, c.x, c.z) <= CC.PICKUP_RANGE + 0.6) {
+          return { key: 'E', text: c.kind === 'armory' ? 'open the armory crate (a special weapon)' : (c.kind === 'repair' ? 'pick up the repair kit' : 'pick up the crate') };
+        }
+      }
+    }
+    if (w.melee) return { key: 'Click', text: (w.melee === 'slam' ? 'slam (hits everyone around you)' : 'swing (hits everyone in front)') + ' · ' + u.ammo + ' left' };
+    if (world.raid && !team.alive) return { key: null, text: 'Your base fell. Fight on beside your allies!' };
+    return null;
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -38,7 +38,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 
 #unitCard { left: 12px; bottom: 12px; width: 220px; }
 #unitCard .title { font-weight: 700; font-size: 14px; }
-#padCard { left: 50%; transform: translateX(-50%); bottom: 12px; text-align: center; max-width: 640px; }
+#bottomMid { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100vw - 500px); min-width: 360px; }
+#bottomMid > .panel { position: static; }
+#padCard { text-align: center; max-width: 640px; }
+#padCard.hidden, #tipLine.hidden, #keyBar.hidden { display: none; }
+#tipLine { background: rgba(250, 204, 21, 0.92); color: #1b1400; font-weight: 600; padding: 4px 12px; border-radius: 14px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); white-space: nowrap; }
+#tipLine .key { border-color: rgba(0,0,0,0.5); background: rgba(255,255,255,0.4); }
+#keyBar { font-size: 12px; color: #dfe5ec; background: rgba(20, 27, 38, 0.6); border-radius: 8px; padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+#keyBar .kb { margin: 0 5px; }
+#keyBar .key { margin-right: 3px; }
+#hints { max-height: calc(100vh - 260px); overflow-y: auto; }
+#hints ol.steps { margin: 4px 0 8px; padding-left: 18px; }
+#hints ol.steps li { margin: 2px 0; }
+#hints .recipeList { display: block; color: #dfe5ec; font-size: 12px; margin-top: 2px; }
 #padCard .strip { margin-top: 5px; }
 #padCard .recipe { display: inline-block; padding: 2px 7px; margin: 1px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #b7c0cc; font-size: 12px; }
 #padCard .recipe b { color: #fff; }
@@ -82,7 +94,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 /* watching the AI */
 #hud.watch #unitCard, #hud.watch #padCard, #hud.watch #orders, #hud.watch .playOnly { display: none; }
 #hud:not(.watch) #watchBar, #hud:not(.watch) .watchOnly { display: none; }
-#watchBar { left: 50%; transform: translateX(-50%); bottom: 12px; text-align: center; max-width: 720px; }
+#watchBar { text-align: center; max-width: 720px; }
 #watchBar .speeds { margin-top: 5px; }
 #watchBar button { background: rgba(255,255,255,0.08); color: #e7ecf2; border: 1px solid transparent; border-radius: 7px; padding: 4px 10px; margin: 1px; font-size: 13px; cursor: pointer; }
 #watchBar button.on { background: #e7ecf2; color: #11161d; }

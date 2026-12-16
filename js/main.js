@@ -156,6 +156,12 @@
     },
     hold: function () { if (watching && started && !ended) spec.toggleHold(); },
     hints: function () { showHints(hints.classList.contains('hidden')); },
+    keyBar: function () {
+      keyBarOn = !keyBarOn;
+      hud.setKeyBar(keyBarOn);
+      store('crateclash.keybar', keyBarOn ? 'shown' : 'hidden');
+      hud.notice(keyBarOn ? 'Key bar on (K to hide)' : 'Key bar hidden (K to show)');
+    },
     pause: function () { if (answer(false)) return; if (!started) return; setPaused(!paused); },
     restart: function () { if (!confirmYes) askRestart(); },
     toSetup: function () { if (!confirmYes) askSetup(); },
@@ -188,6 +194,8 @@
   window.addEventListener('resize', function () { renderer.resize(); });
 
   showHints(store('crateclash.hints') !== 'hidden');
+  var keyBarOn = store('crateclash.keybar') !== 'hidden';
+  hud.setKeyBar(keyBarOn);
 
   function showEnd(result) {
     ended = true;

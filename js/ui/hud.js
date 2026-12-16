@@ -19,6 +19,10 @@
     this.ordersEl = $('orders');
     this.feedEl = $('feed');
     this.noticeEl = $('notice');
+    this.keyBarEl = $('keyBar');
+    this.tipEl = $('tipLine');
+    this.keyBarFor = null;
+    this.tipText = null;
     this.mini = $('minimap');
     this.miniCtx = this.mini.getContext('2d');
     this.textT = 0;
@@ -34,8 +38,34 @@
   }
 
   /** Watching the AI: no unit, pad or orders panels; a bar with the camera and speed instead. */
+  /** The one-line shortcut bar along the bottom (K hides it). */
+  Hud.prototype.drawKeyBar = function () {
+    var key = this.watching ? 'watch' : 'play';
+    if (this.keyBarFor === key || !this.keyBarEl) return;
+    this.keyBarFor = key;
+    this.keyBarEl.innerHTML = CC.keyBar(this.watching).map(function (k) {
+      return '<span class="kb"><span class="key">' + esc(k[0]) + '</span>' + esc(k[1]) + '</span>';
+    }).join('');
+  };
+
+  Hud.prototype.setKeyBar = function (show) {
+    if (this.keyBarEl) this.keyBarEl.classList.toggle('hidden', !show);
+  };
+
+  /** The tip line above the key bar: what you can do right now. */
+  Hud.prototype.drawTip = function (world) {
+    if (!this.tipEl) return;
+    var tip = CC.contextTip ? CC.contextTip(world) : null;
+    var html = tip ? (tip.key ? '<span class="key">' + esc(tip.key) + '</span> ' : '') + esc(tip.text) : '';
+    if (html === this.tipText) return;
+    this.tipText = html;
+    this.tipEl.innerHTML = html;
+    this.tipEl.classList.toggle('hidden', !html);
+  };
+
   Hud.prototype.setWatching = function (on) {
     this.watching = !!on;
+    this.keyBarFor = null;
     this.hudEl.classList.toggle('watch', this.watching);
     this.watchKey = null;
   };
@@ -183,6 +213,8 @@
     this.textT = 0.12;
     this.drawTeams(world);
     this.drawBoss(world);
+    this.drawKeyBar();
+    this.drawTip(world);
     if (!this.watching) {
       this.drawUnit(world);
       this.drawPad(world);
@@ -201,7 +233,7 @@
       var units = world.teamUnits(t.id, true).length;
       return '<div class="team' + (t.alive ? '' : ' out') + '">' +
         '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
-        '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : 'out') + '</span></div>' +
+        '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : (raid && units ? 'base down · ' + units + ' units' : 'out')) + '</span></div>' +
         (sub ? '<div class="sub">' + sub + '</div>' : '') +
         '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
     }).join('');
@@ -209,7 +241,7 @@
 
   Hud.prototype.drawUnit = function (world) {
     var u = world.playerUnit();
-    if (!u) { this.unitEl.innerHTML = '<div class="dim">Waiting for backup...</div>'; return; }
+    if (!u) { this.unitEl.innerHTML = '<div class="dim">' + (world.raid && !world.teams[0].alive ? 'Your squad is gone. Watching the raid.' : 'Waiting for backup...') + '</div>'; return; }
     var w = CC.WEAPONS[u.weapon];
     var frac = u.hp / u.maxHp;
     var mates = world.teamUnits(0, true).length;
@@ -223,6 +255,8 @@
 
   Hud.prototype.drawPad = function (world) {
     var team = world.teams[0];
+    this.padEl.classList.toggle('hidden', !team.alive);
+    if (!team.alive) return;
     var n = team.pad.crates.length;
     var u = world.playerUnit();
     var onPad = u && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;

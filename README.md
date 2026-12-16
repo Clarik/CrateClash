@@ -6,6 +6,8 @@ A small 3D squad battle game that runs in your browser from local files. You lea
 
 Double-click `index.html`. No install, no server and no internet connection are needed (Three.js is included in `js/vendor`).
 
+A one-line **shortcut bar** along the bottom of the screen lists the main keys, and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar.
+
 | Key | Action |
 | --- | --- |
 | W A S D | Move |
@@ -17,7 +19,8 @@ Double-click `index.html`. No install, no server and no internet connection are 
 | 1 2 3 4 | Squad order: follow, defend, attack, gather |
 | Mouse wheel | Zoom |
 | M | Sound on or off |
-| H | Show or hide the controls panel |
+| H | Show or hide the help panel (how to play, every key, weapons, Boss Raid) |
+| K | Hide or show the shortcut bar |
 | P or Esc | Pause menu |
 | R | Restart the match with the same setup (asks first) |
 | T | Leave the match and go back to team setup (asks first) |
@@ -160,7 +163,7 @@ node --test
 - `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation, the AI and the Boss Raid boss (`boss.js`).
 - `js/render` draws the scene with Three.js.
 - `js/core/maps.js` holds the four environments.
-- `js/ui` handles input, the HUD, the setup screen, the watch-mode camera and sound.
+- `js/ui` handles input, the HUD, the setup screen, the watch-mode camera, the shortcut bar and tips (`tips.js`, no DOM so tests run it) and sound.
 - `js/main.js` ties it together with a fixed 60 Hz update loop.
 
 Three.js is MIT licensed; its license is in `js/vendor/three.LICENSE`.

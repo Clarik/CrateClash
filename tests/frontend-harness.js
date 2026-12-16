@@ -113,6 +113,7 @@ if (preset && preset[1] === 'watch') {
   // watch the AI: camera modes, speeds, hold, then let the match run to its end at 8x
   var bar = document.getElementById('watchBar'), hudEl = document.getElementById('hud');
   var want = function (ok, what) { if (!ok) throw new Error(what + ' | bar: ' + bar.innerHTML); };
+  want(/speed/.test(document.getElementById('keyBar').innerHTML), 'the key bar should show the watch keys');
   want(document.getElementById('startText').textContent === 'Watch', 'start button should say Watch');
   document.getElementById('startBtn').fire('click');
   frames(30);
@@ -162,6 +163,15 @@ frames(600, function (i) {
 orderBtns[2].fire('click');
 // resets: each asks first, No leaves the match alone, Yes does it
 function expect(ok, what) { if (!ok) throw new Error(what); }
+// the shortcut bar is always on screen (K hides and shows it), and F stabs
+var keyBar = document.getElementById('keyBar');
+expect(!hidden('keyBar') && /knife/.test(keyBar.innerHTML) && /build/.test(keyBar.innerHTML), 'the key bar should list the main keys: ' + keyBar.innerHTML);
+key('f', true); key('f', false); frames(5);
+key('k', true); key('k', false);
+expect(hidden('keyBar') && store['crateclash.keybar'] === 'hidden', 'K should hide the key bar');
+key('k', true); key('k', false);
+expect(!hidden('keyBar'), 'K should show it again');
+console.log('key bar ok');
 key('r', true); key('r', false);
 expect(!hidden('confirmOv'), 'R should ask before restarting');
 key('n', true); key('n', false);

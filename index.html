@@ -15,26 +15,44 @@
     <div id="feed"></div>
     <div id="notice"></div>
     <div id="unitCard" class="panel"></div>
-    <div id="padCard" class="panel"></div>
     <div id="orders" class="panel"></div>
-    <div id="watchBar" class="panel"></div>
+    <div id="bottomMid">
+      <div id="tipLine" class="hidden"></div>
+      <div id="padCard" class="panel"></div>
+      <div id="watchBar" class="panel"></div>
+      <div id="keyBar"></div>
+    </div>
     <div id="bossBar" class="panel hidden"></div>
     <button id="hintsBtn" title="Show or hide controls">? Controls <span class="key">H</span></button>
     <div id="hints" class="panel">
       <button id="hintsClose" title="Hide (H)">×</button>
       <h3 class="playOnly">How to play</h3>
-      <p class="playOnly">Grab crates that drop into the arena and stack them on your <b>pad</b> (the ringed circle in front of your base). Stand on the pad and press <span class="key">B</span>: the number of crates decides what you get. Destroy every enemy base to win.</p>
+      <p class="playOnly"><b>Goal:</b> destroy every enemy base (in Boss Raid: bring down the boss).</p>
+      <ol class="playOnly steps">
+        <li>Crates drop into the arena. Walk to one and press <span class="key">E</span> to pick it up.</li>
+        <li>Carry it to your <b>pad</b> (the ringed circle in front of your base) and press <span class="key">E</span> to stack it.</li>
+        <li>Stand on the pad and press <span class="key">B</span>. The number of crates decides what you get:
+          <span class="recipeList"><b>1</b> Rocket Launcher · <b>2</b> Trooper · <b>3</b> Grenadier · <b>4</b> Heavy · <b>5</b> Turret · <b>6</b> Tank</span></li>
+        <li>Send your squad with <span class="key">1</span>–<span class="key">4</span> and push into the enemy base.</li>
+      </ol>
+      <p class="playOnly dim">The line just above the key bar tells you what you can do right now.</p>
       <table class="playOnly">
         <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></td><td>Move</td></tr>
-        <tr><td>Mouse · Left click</td><td>Aim · shoot (hold)</td></tr>
+        <tr><td>Mouse · Left click</td><td>Aim · shoot (hold), or swing a sword or hammer</td></tr>
+        <tr><td><span class="key">F</span></td><td>Stab with your knife (enemy right next to you)</td></tr>
         <tr><td><span class="key">E</span> or right click</td><td>Pick up or drop a crate</td></tr>
         <tr><td><span class="key">B</span></td><td>Build from your pad</td></tr>
         <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Switch to another squad member</td></tr>
         <tr><td><span class="key">1</span>–<span class="key">4</span></td><td>Squad order: follow, defend, attack, gather</td></tr>
         <tr><td>Wheel · <span class="key">M</span></td><td>Zoom · sound on/off</td></tr>
+        <tr><td><span class="key">H</span> · <span class="key">K</span></td><td>This help · hide the key bar</td></tr>
         <tr><td><span class="key">P</span> or <span class="key">Esc</span></td><td>Pause</td></tr>
         <tr><td><span class="key">R</span> · <span class="key">T</span></td><td>Restart match · back to team setup (asks first)</td></tr>
       </table>
+      <h3 class="playOnly">Weapons</h3>
+      <p class="playOnly">Guns beat troopers, rockets and tank shells beat heavies and tanks, grenades and rockets wreck turrets and bases. Hills give longer range and harder hits, and a hill crest stops low shots.</p>
+      <p class="playOnly"><b>Melee:</b> every trooper, grenadier and heavy has a <b>knife</b> (<span class="key">F</span>): one enemy, arm's length, never an ally. Striped <b>armory crates</b> hand you a Long Rifle, Scattergun, <b>Sword</b> (hits everyone in an arc in front) or <b>Slam Hammer</b> (short wind-up, then hits everyone around you and knocks them back). Melee weapons break after a set number of swings.</p>
+      <p class="playOnly dim">Green kits repair your base when dropped on your pad. You can steal the top crate from an enemy pad, and they can steal from yours.</p>
       <h3 class="watchOnly">Watching the AI</h3>
       <p class="watchOnly">Every team is run by the AI, each with its own plan. Teams change their mood as the match turns and may switch plans after failed attacks. After 10 minutes every base starts to crumble, so a match always ends.</p>
       <table class="watchOnly">
@@ -47,8 +65,7 @@
         <tr><td><span class="key">R</span> · <span class="key">T</span></td><td>Restart match · back to team setup (asks first)</td></tr>
       </table>
       <h3>Boss Raid</h3>
-      <p>Pick <b>Boss Raid</b> on the setup screen and every team works together against the <b>Junk Titan</b>, which walks in after 75 seconds. It lobs mortar shells at bases and crowds, stomps anything close after a short wind-up (step back when it crouches), and below two thirds of its health it fires rockets and calls scrap drones. Watch out: in a raid your shots also hurt your allies' units and bases, so don't fire through them. Your own squad is always safe. You win when the boss falls. If your base falls you keep your units and fight on beside your allies; the raid is lost only when every base has fallen. The difficulty buttons set how tough the boss is.</p>
-      <p class="dim playOnly">Guns beat troopers, rockets and tank shells beat heavies and tanks, grenades and rockets wreck turrets and bases. Hills give longer range and harder hits, and a hill crest stops low shots. Green kits repair your base when dropped on your pad; striped armory crates hand you a Long Rifle, Scattergun, Sword or Slam Hammer. F stabs with your knife. You can steal the top crate from an enemy pad, and they can steal from yours.</p>
+      <p>Pick <b>Boss Raid</b> on the setup screen and every team works together against the <b>Junk Titan</b>, which walks in after 75 seconds. It lobs mortar shells at bases and crowds, stomps anything close after a short wind-up (step back when it crouches and the red circle shows), and below two thirds of its health it fires rockets and calls scrap drones. It walks around walls but wades the river. Watch out: in a raid your shots, sword swings and hammer slams also hurt your allies' units and bases, so don't fire or swing through them (your knife is safe). Your own squad is always safe. You win when the boss falls. If your base falls you keep your units and fight on beside your allies; the raid is lost only when every base has fallen. The difficulty buttons set how tough the boss is.</p>
     </div>
   </div>
 
@@ -107,6 +124,7 @@
   <script src="js/ui/sound.js"></script>
   <script src="js/ui/hud.js"></script>
   <script src="js/ui/spectator.js"></script>
+  <script src="js/ui/tips.js"></script>
   <script src="js/ui/setup-screen.js"></script>
   <script src="js/main.js"></script>
 </body>
