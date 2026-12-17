@@ -310,9 +310,11 @@
       // a full squad saves for rockets or turrets only
       if (mobile.length >= CC.MOBILE_CAP && CC.RECIPES[b.targetSize].kind === 'unit' && b.targetSize !== 5) b.targetSize = 1;
       b.lastCount = n;
-      if (n >= b.targetSize && n > 0) {
+      // build the pick from the top of the stack; a pick there is no room for waits
+      // (a full pad builds by itself, see World.popFullPad)
+      if (n >= b.targetSize && n > 0 && !world.buildBlocked(team, b.targetSize)) {
         var bestD = Infinity;
-        var weaponRecipe = CC.RECIPES[n].kind === 'weapon';
+        var weaponRecipe = CC.RECIPES[b.targetSize].kind === 'weapon';
         others.forEach(function (u) {
           if (u.retreating) return;
           if (weaponRecipe && (!u.canCarry || u.weapon !== u.baseWeapon)) return;
@@ -344,9 +346,19 @@
       // your squadmates follow your order
       var order = team.squadOrder;
       if (b.attackTeam == null || !attackAlive(world, b.attackTeam)) b.attackTeam = AI.chooseAttackTeam(world, team, s);
+      // following you still leaves about a fifth of the squad (at least one) fetching crates
+      var keepers = [];
+      if (order === 'follow' && player) {
+        var squad = others.filter(function (u) { return u !== builder; });
+        var keep = squad.length >= 2 ? Math.max(1, Math.round(squad.length * CC.FOLLOW_KEEP)) : 0;
+        squad.filter(function (u) { return u.canCarry; }).sort(function (a, c) {
+          function score(u) { return (u.carrying ? 0 : 20) + (u.role === 'gather' ? 0 : 10) + CC.dist(u.x, u.z, pad.x, pad.z) / 10; }
+          return score(a) - score(c);
+        }).forEach(function (u) { if (keepers.length < keep) keepers.push(u); });
+      }
       others.forEach(function (u) {
         if (u === builder) return;
-        if (u.carrying) { u.role = 'gather'; return; }
+        if (u.carrying || keepers.indexOf(u) >= 0) { u.role = 'gather'; return; }
         // gatherers drop what they are doing to fight off raiders at home
         if (order === 'gather') u.role = u.canCarry && !s.threatUnits ? 'gather' : 'defend';
         else if (order === 'follow') u.role = player ? 'follow' : 'defend';
@@ -711,6 +723,66 @@
     return { x: cx + Math.sin(a) * r, z: cz + Math.cos(a) * r };
   }
 
+  /**
+   * A squadmate out fetching a crate on the team's own side of the field that nobody else is guarding,
+   * or null. Guards never leave home while raiders are there.
+   */
+  function escortFor(world, u) {
+    var team = world.teams[u.team];
+    if (team.brain && team.brain.threat) return null;
+    var cur = u.escorting != null ? world.unitById(u.escorting) : null;
+    var best = null, bestD = Infinity;
+    var mates = world.teamUnits(u.team, true);
+    for (var i = 0; i < mates.length; i++) {
+      var c = mates[i];
+      if (c === u || !c.canCarry || c.role !== 'gather' || world.isPlayerControlled(c) && !c.carrying) continue;
+      if (CC.dist(c.x, c.z, team.pad.x, team.pad.z) < 7) continue;          // nearly home already
+      if (world.sideOf(c.x, c.z) !== u.team) continue;                      // stay on our side of the field
+      var taken = false;
+      for (var j = 0; j < mates.length && !taken; j++) {
+        var o = mates[j];
+        if (o !== u && o.escorting === c.id && (o.role === 'defend' || o.role === 'gather')) taken = true;
+      }
+      if (taken) continue;
+      var d = CC.dist(u.x, u.z, c.x, c.z) - (c === cur ? 8 : 0) - (c.carrying ? 4 : 0);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    return best;
+  }
+
+  /**
+   * Nothing to shoot and no crate to fetch: keep busy instead of standing still. Tanks and every
+   * other guard walk beside a squadmate carrying crates on our side of the field; the rest walk a
+   * slow beat around the base, ready to turn on anyone who comes close.
+   */
+  AI.guardDuty = function (world, u) {
+    var team = world.teams[u.team];
+    var spot = defendSlot(world, u);
+    var escortOk = u.type === 'tank' || u.id % 2 === 0;
+    var c = escortOk ? escortFor(world, u) : null;
+    if (c) {
+      u.escorting = c.id;
+      if (engage(world, u, 14, { x: c.x, z: c.z, r: 14 })) return 'escort';
+      // walk a few steps to the side of the carrier, between it and the middle of the field
+      var a = Math.atan2(-c.x, -c.z) + (u.id % 2 ? 0.7 : -0.7);
+      var off = 2.2 + u.radius;
+      var fx = c.x + Math.sin(a) * off, fz = c.z + Math.cos(a) * off;
+      if (CC.dist(u.x, u.z, fx, fz) > 1.2) world.setMove(u, fx, fz, 0.8);
+      return 'escort';
+    }
+    u.escorting = null;
+    if (engage(world, u, 18, { x: spot.x, z: spot.z, r: 16 })) return 'fight';
+    // a beat of five points around the base, a new one every few seconds
+    var step = Math.floor(world.time / 5 + u.id * 0.7) % 5;
+    var ba = Math.atan2(team.dir.x, team.dir.z) + (step - 2) * 0.55;
+    var br = 7 + (u.id % 3) * 1.5;
+    var cx = (team.hq.x + team.pad.x) / 2, cz = (team.hq.z + team.pad.z) / 2;
+    var px = cx + Math.sin(ba) * br, pz = cz + Math.cos(ba) * br;
+    if (world.grid.isBlocked(px, pz)) { px = spot.x; pz = spot.z; }
+    if (CC.dist(u.x, u.z, px, pz) > 1) world.setMove(u, px, pz, 0.8);
+    return 'patrol';
+  };
+
   /** Healing spot behind the base, away from the pad. */
   function restSpot(team, u) {
     var side = (u.id % 2 ? 1 : -1) * 2.5;
@@ -795,7 +867,9 @@
     switch (u.role) {
       case 'build': {
         d = CC.dist(u.x, u.z, pad.x, pad.z);
-        var count = team.isPlayer && !world.autoPlayer ? b.buildCount : 0;
+        // AI: the whole stack, or just its pick from the top when there is no room for the bigger build
+        var count = team.isPlayer && !world.autoPlayer ? b.buildCount :
+          (world.buildBlocked(team, pad.crates.length) ? b.targetSize : 0);
         if (count && pad.crates.length < count && !u.carrying) { u.role = null; return; }
         if (d <= pad.r - 0.4) {
           if (u.carrying && (u.carrying.kind === 'repair' || pad.crates.length < CC.MAX_STACK)) world.tryDrop(u);
@@ -824,7 +898,7 @@
         }
         var c = u.crateTarget;
         if (!c) {
-          if (!engage(world, u, 11)) { var s1 = defendSlot(world, u); world.setMove(u, s1.x, s1.z, 1); }
+          if (!engage(world, u, 11)) AI.guardDuty(world, u);
           return;
         }
         var cx = c.x, cz = c.z;
@@ -889,8 +963,10 @@
       default: {
         var spot = defendSlot(world, u);
         var leash = { x: spot.x, z: spot.z, r: 16 };
-        if (engage(world, u, 18, leash)) return;
-        if (CC.dist(u.x, u.z, spot.x, spot.z) > 1.2) world.setMove(u, spot.x, spot.z, 0.8);
+        if (engage(world, u, 18, leash)) { u.escorting = null; return; }
+        // raiders at home: hold the base; otherwise guard a carrier or walk the base
+        if (b.threat) { u.escorting = null; if (CC.dist(u.x, u.z, spot.x, spot.z) > 1.2) world.setMove(u, spot.x, spot.z, 0.8); return; }
+        AI.guardDuty(world, u);
         return;
       }
     }

@@ -18,7 +18,8 @@
   CC.START_CRATES = 2;          // in the middle, plus HOME_CRATES near each base
   CC.HOME_CRATES = 2;
   CC.CRATE_ZONE = 27;         // crates land within this radius of the center
-  CC.CARRY_SLOW = 0.8;
+  CC.CARRY_SLOW = 0.7;        // carrying a crate: 30% slower
+  CC.FOLLOW_KEEP = 0.2;       // share of your squad that keeps fetching crates while the rest follow you
   CC.MOBILE_CAP = 10;         // mobile units per team
   CC.TURRET_CAP = 3;
   CC.BUILD_COOLDOWN = 1.0;

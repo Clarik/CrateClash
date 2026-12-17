@@ -1,0 +1,88 @@
+// Units with nothing to shoot keep busy: they guard crate carriers or walk around the base,
+// and following you still leaves someone fetching crates.
+const test = require('node:test');
+const assert = require('node:assert');
+const CC = require('./load');
+
+function duel(seed, extra) {
+  const rng = CC.makeRng(seed * 7919);
+  const setup = { mode: 'watch', map: 'hills', aiTeams: 1, difficulty: 'normal' };
+  const mk = CC.resolveMap(setup, () => rng.next());
+  const teams = CC.makeTeams(setup, mk, () => rng.next());
+  return new CC.World(Object.assign({ seed, spectator: true, map: mk, teams, difficulty: 'normal' }, extra || {}));
+}
+
+test('AI units seldom stand still with nothing to do', () => {
+  let samples = 0, idle = 0;
+  for (const seed of [1, 2]) {
+    const w = duel(seed);
+    const last = {}, act = {};
+    for (let tick = 1; tick <= 60 * 150 && !w.result; tick++) {
+      w.update(1 / 60);
+      for (const e of w.drainEvents()) if (e.type === 'shot' || e.type === 'melee') act[e.unit] = w.time;
+      if (tick % 60) continue;
+      for (const u of w.units) {
+        if (!u.alive || u.static || u.team === CC.BOSS_TEAM) continue;
+        const p = last[u.id]; last[u.id] = { x: u.x, z: u.z };
+        if (!p || CC.dist(p.x, p.z, u.x, u.z) > 0.4 || act[u.id] == null) act[u.id] = act[u.id] == null ? w.time : (p && CC.dist(p.x, p.z, u.x, u.z) > 0.4 ? w.time : act[u.id]);
+        samples++;
+        if (w.time - act[u.id] >= 4) idle++;
+      }
+    }
+  }
+  // v4.7 stood about a fifth of the time
+  assert.ok(idle / samples < 0.1, 'idle share ' + (idle / samples).toFixed(3));
+});
+
+test('a tank with no fight near guards a squadmate carrying crates', () => {
+  const w = duel(3);
+  const team = w.teams[0];
+  w.teams[1].brain.thinkT = 1e9;
+  const tank = w.spawnAtBase(team, 'tank');
+  const carrier = w.teamUnits(0, true).find(u => u.canCarry);
+  // the carrier is out on our side of the field
+  carrier.x = team.pad.x * 0.45; carrier.z = team.pad.z * 0.45;
+  carrier.role = 'gather';
+  tank.role = 'defend';
+  team.brain.threat = null;
+  const r = CC.AI.guardDuty(w, tank);
+  assert.strictEqual(r, 'escort');
+  assert.strictEqual(tank.escorting, carrier.id);
+  assert.ok(tank.moveTo && CC.dist(tank.moveTo.x, tank.moveTo.z, carrier.x, carrier.z) < 5);
+});
+
+test('with no carrier to guard, a guard walks a beat around the base instead of standing', () => {
+  const w = duel(4);
+  const team = w.teams[0];
+  const g = w.spawnAtBase(team, 'grenadier');
+  w.teamUnits(0, true).forEach(u => { if (u !== g) u.role = 'defend'; });
+  g.role = 'defend';
+  const spots = new Set();
+  for (let t = 0; t < 30; t += 5) {
+    w.time = t;
+    assert.strictEqual(CC.AI.guardDuty(w, g), 'patrol');
+    spots.add(Math.round(g.moveTo ? g.moveTo.x * 10 + g.moveTo.z : -1));
+  }
+  assert.ok(spots.size >= 3, 'walks between several points');
+});
+
+test('Follow keeps about a fifth of your squad fetching crates', () => {
+  const w = new CC.World({ seed: 5, startUnits: 6, map: 'hills', aiTeams: 1 });
+  const team = w.teams[0];
+  while (w.teamUnits(0, true).length < 6) w.spawnAtBase(team, 'trooper');
+  w.setSquadOrder('follow');
+  CC.AI.thinkTeam(w, team);
+  const mates = w.teamUnits(0, true).filter(u => !w.isPlayerControlled(u));
+  const gather = mates.filter(u => u.role === 'gather').length;
+  const follow = mates.filter(u => u.role === 'follow').length;
+  assert.strictEqual(gather, 1, '5 squadmates: one keeps fetching');
+  assert.strictEqual(follow, 4);
+  for (let i = 0; i < 5; i++) w.spawnAtBase(team, 'trooper');
+  CC.AI.thinkTeam(w, team);
+  const g2 = w.teamUnits(0, true).filter(u => u.role === 'gather').length;
+  assert.strictEqual(g2, 2, '9-10 squadmates: two keep fetching');
+});
+
+test('carrying a crate slows you by 30%', () => {
+  assert.strictEqual(CC.CARRY_SLOW, 0.7);
+});

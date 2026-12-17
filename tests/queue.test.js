@@ -85,3 +85,43 @@ test('a build that cannot happen yet is skipped by the squad until it can', () =
   assert.ok(run(w, 25, () => team.pad.crates.length === 0), 'a full pad is still built (a tank)');
   assert.deepStrictEqual(team.buildQueue, [5], 'the turret stays on the list');
 });
+
+test('a full pad builds itself at once, even with the squad far away', () => {
+  const w = world();
+  const team = w.teams[0];
+  // send everyone to the far corner first
+  w.teamUnits(0, true).forEach(u => { u.x = -team.pad.x || 30; u.z = -team.pad.z; });
+  stack(w, CC.MAX_STACK);
+  w.update(1 / 60);
+  assert.strictEqual(team.pad.crates.length, 0, 'built on the very next tick');
+  const ev = w.drainEvents().filter(e => e.type === 'built');
+  assert.ok(ev.length === 1 && ev[0].popped && ev[0].name === 'Tank');
+});
+
+test('a full pad with a full squad makes the biggest thing that fits, never sitting full', () => {
+  const w = world();
+  const team = w.teams[0];
+  while (w.teamUnits(0, true).length < CC.MOBILE_CAP) w.spawnAtBase(team, 'trooper');
+  // room for a turret: six crates make a turret from the top and leave one
+  stack(w, CC.MAX_STACK);
+  w.update(1 / 60);
+  assert.strictEqual(team.pad.crates.length, 1);
+  assert.ok(w.units.some(u => u.team === 0 && u.type === 'turret'));
+  // no turret room: the top crate becomes a Rocket Launcher for the nearest free squadmate
+  team.turretSlots.forEach(sl => { sl.used = { alive: true }; });
+  stack(w, CC.MAX_STACK - 1);
+  team.buildCd = 0;
+  w.update(1 / 60);
+  assert.strictEqual(team.pad.crates.length, CC.MAX_STACK - 1);
+  assert.ok(w.teamUnits(0, true).some(u => u.weapon === 'rocket' && !w.isPlayerControlled(u)));
+});
+
+test('your build list still decides what a full pad makes', () => {
+  const w = world();
+  const team = w.teams[0];
+  w.queueBuild(3);
+  stack(w, CC.MAX_STACK);
+  w.update(1 / 60);
+  assert.strictEqual(team.pad.crates.length, 3, 'a grenadier from the top, three left');
+  assert.deepStrictEqual(team.buildQueue, []);
+});

@@ -32,12 +32,12 @@ test('your squadmates gather crates onto your pad and, with an empty build list,
   assert.strictEqual(early, 0, 'nothing smaller than a full pad was built for you');
 });
 
-test('follow keeps squadmates near you', () => {
+test('follow keeps squadmates near you (all but the one or two left fetching crates)', () => {
   const w = new CC.World({ seed: 2 });
   w.setSquadOrder('follow');
   const me = w.playerUnit();
   step(w, 8);
-  const mates = w.teamUnits(0, true).filter(u => u !== w.playerUnit());
+  const mates = w.teamUnits(0, true).filter(u => u !== w.playerUnit() && u.role === 'follow');
   assert.ok(mates.length > 0);
   for (const u of mates) assert.ok(Math.hypot(u.x - me.x, u.z - me.z) < 8, 'mate strayed ' + Math.hypot(u.x - me.x, u.z - me.z));
 });

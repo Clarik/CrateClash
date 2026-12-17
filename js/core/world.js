@@ -519,10 +519,23 @@
     var recipe = CC.RECIPES[n];
     if (!recipe) return { ok: false, reason: 'Stack crates on your pad first' };
     if (team.buildCd > 0) return { ok: false, reason: 'Wait a moment' };
-    var made = null;
     if (recipe.kind === 'weapon') {
       if (!u.canCarry) return { ok: false, reason: 'This unit cannot use that weapon' };
       if (u.weapon !== u.baseWeapon && u.weapon !== recipe.weapon) return { ok: false, reason: 'Use up your ' + CC.WEAPONS[u.weapon].name + ' first' };
+    }
+    return this.buildStack(team, n, u);
+  };
+
+  /**
+   * Turn the top n crates of a team's pad into what they make. A weapon goes to `u`.
+   * Callers check range, cooldown and who can hold a weapon first.
+   */
+  World.prototype.buildStack = function (team, n, u, popped) {
+    var pad = team.pad;
+    var all = pad.crates.length;
+    var recipe = CC.RECIPES[n];
+    var made = null;
+    if (recipe.kind === 'weapon') {
       u.weapon = recipe.weapon;
       u.ammo = CC.WEAPONS[recipe.weapon].ammo;
       u.cooldown = 0;
@@ -551,7 +564,7 @@
       this.emit('queue', { team: team.id, queue: team.buildQueue.slice(), done: n });
     }
     if (made && team.isPlayer && !this.autoPlayer) made.role = null;
-    this.emit('built', { team: team.id, name: recipe.name, unit: made ? made.id : null, x: pad.x, z: pad.z });
+    this.emit('built', { team: team.id, name: recipe.name, unit: made ? made.id : null, x: pad.x, z: pad.z, popped: !!popped, holder: recipe.kind === 'weapon' ? u.id : null });
     return { ok: true, recipe: recipe, unit: made };
   };
 
@@ -1318,6 +1331,45 @@
     return null;
   };
 
+  /**
+   * Who on a team would take a Rocket Launcher built with nobody on the pad: the closest carrier
+   * with empty hands, else the closest one already holding rockets (a refill). Never you.
+   */
+  World.prototype.weaponTaker = function (team) {
+    var self = this, best = null, bd = Infinity;
+    this.teamUnits(team.id, true).forEach(function (u) {
+      if (!u.canCarry || self.isPlayerControlled(u)) return;
+      if (u.weapon !== u.baseWeapon && u.weapon !== CC.RECIPES[1].weapon) return;
+      var d = CC.dist(u.x, u.z, team.pad.x, team.pad.z) + (u.weapon === u.baseWeapon ? 0 : 1000);
+      if (d < bd) { bd = d; best = u; }
+    });
+    return best;
+  };
+
+  /**
+   * A full pad builds at once, with nobody needing to walk over. It makes the first thing on your
+   * build list (or the AI's pick), else the biggest thing the team has room for. A weapon goes to the
+   * closest free squadmate. Only when nothing at all fits does the stack wait.
+   */
+  World.prototype.popFullPad = function (team) {
+    var pad = team.pad;
+    if (!team.alive || pad.crates.length < CC.MAX_STACK || team.buildCd > 0) return null;
+    var tries = [];
+    if (team.isPlayer && !this.autoPlayer) { if (team.buildQueue.length) tries.push(team.buildQueue[0]); }
+    else if (team.brain && team.brain.targetSize) tries.push(team.brain.targetSize);
+    for (var n = CC.MAX_STACK; n >= 1; n--) tries.push(n);
+    for (var i = 0; i < tries.length; i++) {
+      var k = tries[i];
+      if (!CC.RECIPES[k] || k > pad.crates.length) continue;
+      var weapon = CC.RECIPES[k].kind === 'weapon';
+      if (!weapon && this.buildBlocked(team, k)) continue;
+      var holder = weapon ? this.weaponTaker(team) : null;
+      if (weapon && !holder) continue;
+      return this.buildStack(team, k, holder, true);
+    }
+    return null;
+  };
+
   CC.QUEUE_MAX = 6;
 
   /** Number keys: add a build to the end of your queue (1-6 crates). A squadmate builds it once the pad has that many. */
@@ -1476,6 +1528,7 @@
     this.updateProjectiles(dt);
     for (i = 0; i < this.teams.length; i++) {
       if (this.teams[i].buildCd > 0) this.teams[i].buildCd -= dt;
+      this.popFullPad(this.teams[i]);
       this.updateReinforcements(this.teams[i], dt);
     }
     this.updateBaseHealing(dt);
