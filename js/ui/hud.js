@@ -167,6 +167,10 @@
           this.log(teamTag(t) + ' built a ' + esc(e.name));
           if (e.team === 0) this.notice('Built: ' + e.name);
           break;
+        case 'baseBackup':
+          this.log(teamTag(t) + "'s base is down to " + e.left + '% and called ' + e.units.length + ' backup trooper' + (e.units.length === 1 ? '' : 's'));
+          if (e.team === 0 && !this.watching) this.notice('Backup is here: your base is down to ' + e.left + '%');
+          break;
         case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teamOf(e.target))); break;
         case 'bossArrive': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' has arrived!</b>'); this.notice('The ' + CC.BOSS.name + ' is here!'); break;
         case 'bossPhase':

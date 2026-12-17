@@ -27,6 +27,8 @@
   CC.REINFORCE_DELAY = 20;    // a team with fewer than REINFORCE_BELOW units gets a free trooper this often
   CC.REINFORCE_BELOW = 3;
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
+  // a base calls backup each time it falls past another quarter of its health (75%, 50%, 25%), once each
+  CC.BASE_BACKUP = { at: [0.75, 0.5, 0.25], units: ['trooper', 'trooper'] };
   // how hard every AI squad (yours included) fights: earlier and bolder waves, a wider eye for enemies,
   // fewer called-off attacks, and later retreats to heal
   CC.AGGRO = { firstAttack: 0.7, edge: 0.8, regroup: 8, rallyMax: 10, giveUp: 0.45, engage: 1.3, retreatAt: 0.75 };

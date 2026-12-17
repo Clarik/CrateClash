@@ -181,3 +181,34 @@ test('bases are weaker in a versus match than in Boss Raid, so 1-on-1 stays shor
   for (const t of v.teams) { assert.strictEqual(t.hq.hp, CC.HQ_HP); assert.strictEqual(t.hq.maxHp, CC.HQ_HP); }
   for (const t of r.teams) { assert.strictEqual(t.hq.hp, CC.RAID_HQ_HP); assert.strictEqual(t.hq.maxHp, CC.RAID_HQ_HP); }
 });
+
+test('a base calls 2 backup troopers each time it falls past 75%, 50% and 25% health, once each', () => {
+  for (const raid of [false, true]) {
+    const w = new CC.World({ seed: 2, noAI: true, startUnits: 0, startCrates: 0, homeCrates: 0, map: 'hills', raid });
+    w.crateTimer = 1e9;
+    const t = w.teams[1], hq = t.hq, max = hq.maxHp;
+    const count = () => w.units.filter(u => u.alive && u.team === t.id && u.type === 'trooper').length;
+    const backups = () => w.drainEvents().filter(e => e.type === 'baseBackup');
+    w.drainEvents();
+    w.damageHq(t, max * 0.2, null, null);
+    assert.strictEqual(backups().length, 0, 'no backup at 80%');
+    w.damageHq(t, max * 0.06, null, null);
+    let b = backups();
+    assert.strictEqual(b.length, 1, 'backup at 74%');
+    assert.strictEqual(b[0].left, 75);
+    assert.strictEqual(count(), 2, 'two troopers came');
+    for (const id of b[0].units) { const u = w.units.find(x => x.id === id); assert.ok(CC.dist(u.x, u.z, t.spawn.x, t.spawn.z) < 2, 'at the base'); }
+    // repairs do not re-arm a backup that has come
+    hq.hp = max;
+    w.damageHq(t, max * 0.3, null, null);
+    assert.strictEqual(backups().length, 0, 'repaired and hit again: no second 75% backup');
+    // one big hit past two marks calls both
+    w.damageHq(t, max * 0.5, null, null);
+    b = backups();
+    assert.deepStrictEqual(b.map(e => e.left), [50, 25], 'raid ' + raid);
+    assert.strictEqual(count(), 6);
+    w.damageHq(t, max, null, null);
+    assert.strictEqual(backups().length, 0, 'nothing more, even when the base falls');
+    assert.strictEqual(t.backupsCalled, 3);
+  }
+});

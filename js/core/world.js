@@ -106,6 +106,7 @@
       buildCd: 0,
       reinforceT: 0,       // counts up while the team is down to one unit
       reinforceCd: 0,
+      backupsCalled: 0,    // how many of the base's backups (at 75%, 50% and 25% health) have come
       squadOrder: 'gather',
       buildQueue: [],      // your list of what to build next, by crate count (number keys add, ~ removes the first)
       stats: { built: 0, kills: 0, lost: 0, bossDmg: 0, allyHurt: 0, allyKills: 0 },
@@ -1035,11 +1036,21 @@
     hq.hp -= amount;
     hq.hurtT = this.time;
     this.emit('hqHit', { team: team.id, by: byTeam });
+    // each quarter of health lost calls backup once; repairs never re-arm it
+    while (hq.hp > 0 && team.backupsCalled < CC.BASE_BACKUP.at.length && hq.hp <= hq.maxHp * CC.BASE_BACKUP.at[team.backupsCalled]) this.callBaseBackup(team);
     if (hq.hp <= 0) {
       hq.hp = 0;
       if (byTeam != null) this.teamOf(byTeam).stats.kills++;
       this.emit('hqDestroyed', { team: team.id, by: byTeam, x: hq.x, z: hq.z });
     }
+  };
+
+  /** A base that has lost another quarter of its health calls backup: fresh troopers at the base. */
+  World.prototype.callBaseBackup = function (team) {
+    team.backupsCalled++;
+    var ids = [];
+    for (var i = 0; i < CC.BASE_BACKUP.units.length; i++) ids.push(this.spawnAtBase(team, CC.BASE_BACKUP.units[i]).id);
+    this.emit('baseBackup', { team: team.id, units: ids, x: team.hq.x, z: team.hq.z, left: Math.round(CC.BASE_BACKUP.at[team.backupsCalled - 1] * 100) });
   };
 
   World.prototype.killUnit = function (u, byTeam) {

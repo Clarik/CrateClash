@@ -114,7 +114,8 @@ A pad holds up to 6 crates and a team can have up to 10 mobile units. You can st
 ## Rules worth knowing
 
 - Each base has a gun on its roof that shoots at nearby enemies.
-- A base has half the health in a normal match that it has in Boss Raid, so a one-on-one match is usually decided in about 4 to 5 minutes (in simulation, AI duels averaged about 4.5 minutes, and three-way fights about 11). In a raid the bases need the extra health to hold off the Titan.
+- A base has half the health in a normal match that it has in Boss Raid, so a one-on-one match is usually decided in about 5 to 8 minutes now that bases call backup (see below; three-way fights about 10). In a raid the bases need the extra health to hold off the Titan.
+- **Base backup:** each time a base falls to 75%, 50% and 25% of its health, 2 troopers come out of it, so up to 6 per match. Each mark calls backup once; repairing the base does not bring it back. Every team gets it, in Versus and Boss Raid. In AI duels it made matches longer (about 7 minutes on average, up from about 6) and gave the team that fell behind a slightly better chance of coming back (about 1 in 7 duels, up from 1 in 12). It makes Boss Raid easier too: AI-only raids on Normal were won about 8 to 9 times in 10 with backup, up from 6 to 8.
 - A team that drops below 3 units gets a free trooper every 20 seconds. A team that is wiped out gets one straight away, unless it got one in the last 30 seconds.
 - A team is out only when its base is destroyed. Your squad dying is not the end, but losing your base is.
 - Your squad mates follow your order. Gather is the default: they collect crates and stack them on your pad, and rush home to defend when enemies get close. They build what is on your build list, and a full pad; anything else is yours to build with B.
