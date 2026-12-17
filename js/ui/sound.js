@@ -86,6 +86,7 @@
         case 'pickup': if (e.unit === world.playerUnitId) this.tone(520, 0.08, 'triangle', 0.2, 1.5); break;
         case 'stack': if (e.by === 0) this.tone(660, 0.1, 'triangle', 0.2, 1.3); break;
         case 'baseBackup': if (e.team === 0) { this.tone(392, 0.15, 'square', 0.18); var sb = this; setTimeout(function () { sb.tone(587, 0.2, 'square', 0.18); }, 140); } break;
+        case 'promoted': if (e.team === 0) { this.tone(659, 0.1, 'triangle', 0.22); var sp = this; setTimeout(function () { sp.tone(988, 0.22, 'triangle', 0.22); }, 90); } break;
         case 'built': if (e.team === 0) { this.tone(523, 0.12, 'triangle', 0.25); var s = this; setTimeout(function () { s.tone(784, 0.18, 'triangle', 0.25); }, 110); } break;
         case 'hqDestroyed': this.noise(1.2, 0.7, 400); break;
         case 'bolt': if (this.gate('bolt', 0.2)) this.noise(0.9, 0.55, 1800); break;

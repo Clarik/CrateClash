@@ -28,7 +28,7 @@
   CC.REINFORCE_BELOW = 3;
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
   // a base calls backup each time it falls past another quarter of its health (75%, 50%, 25%), once each
-  CC.BASE_BACKUP = { at: [0.75, 0.5, 0.25], units: ['trooper', 'trooper'] };
+  CC.BASE_BACKUP = { at: [0.75, 0.5, 0.25], units: ['trooper', 'trooper'], ranks: [1, 1, 2] };
   // Endless War: no winner. A base knocked out goes offline for downTime seconds, then comes back
   // at full health; a base under attack calls backup at most every backupCd seconds; no team may
   // field more than unitCap units, so a long session stays playable.
@@ -128,6 +128,13 @@
   CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11000, 3: 22000, 4: 52000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.05, dmg: 1.0 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720 };
 
   /** What a stack of N crates on your pad builds when you press Build. */
+  /**
+   * Squad veterans: units that cost 1 to 4 crates (troopers, grenadiers, heavies) rank up by knocking out
+   * enemy units. Each rank adds a share of the unit's health and damage. Turrets and tanks never rank up,
+   * and a rank is lost with the unit.
+   */
+  CC.VETERAN = { kills: [2, 5, 10], bonus: 0.15, maxCrates: 4 };
+
   CC.RECIPES = {
     1: { kind: 'weapon', weapon: 'rocket', name: 'Rocket Launcher' },
     2: { kind: 'unit', unit: 'trooper', name: 'Trooper' },
@@ -135,6 +142,19 @@
     4: { kind: 'unit', unit: 'heavy', name: 'Heavy' },
     5: { kind: 'unit', unit: 'turret', name: 'Turret' },
     6: { kind: 'unit', unit: 'tank', name: 'Tank' }
+  };
+
+  /** Whether a unit type can become a veteran: only units built from 4 crates or fewer. */
+  CC.canRankUp = function (type) {
+    for (var n = 1; n <= CC.VETERAN.maxCrates; n++) if (CC.RECIPES[n].kind === 'unit' && CC.RECIPES[n].unit === type) return true;
+    return false;
+  };
+
+  /** The rank (0 to 3) for a number of knockouts. */
+  CC.rankFor = function (kills) {
+    var r = 0;
+    while (r < CC.VETERAN.kills.length && kills >= CC.VETERAN.kills[r]) r++;
+    return r;
   };
 
   /**

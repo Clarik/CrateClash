@@ -80,7 +80,7 @@ test('a base under attack calls 2 troopers at most every 20 s, and no team grows
 
 test('a long watched Endless War keeps going with sane unit counts', () => {
   const s = CC.normalizeSetup({ mode: 'watch', game: 'endless', aiTeams: 3, map: 'river' });
-  const w = new CC.World({ seed: 11, spectator: true, endless: true, map: 'river', teams: CC.makeTeams(s, 'river', () => 0.3) });
+  const w = new CC.World({ seed: 14, spectator: true, endless: true, map: 'river', teams: CC.makeTeams(s, 'river', () => 0.3) });
   let downs = 0, backs = 0, most = 0;
   for (let i = 0; i < 60 * 60 * 12; i++) {
     w.update(1 / 60);

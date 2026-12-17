@@ -181,8 +181,8 @@
           if (e.team === 0) this.notice('Built: ' + e.name);
           break;
         case 'baseBackup':
-          this.log(teamTag(t) + "'s base is down to " + e.left + '% and called ' + e.units.length + ' backup trooper' + (e.units.length === 1 ? '' : 's'), true);
-          if (e.team === 0 && !this.watching) this.notice(world.endless ? 'Backup is here' : 'Backup is here: your base is down to ' + e.left + '%');
+          this.log(teamTag(t) + "'s base is down to " + e.left + '% and called ' + e.units.length + (e.rank ? ' rank ' + e.rank : '') + ' backup trooper' + (e.units.length === 1 ? '' : 's'), true);
+          if (e.team === 0 && !this.watching) this.notice((world.endless ? 'Backup is here' : 'Backup is here: your base is down to ' + e.left + '%') + (e.rank ? ' (rank ' + e.rank + ')' : ''));
           break;
         case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teamOf(e.target)), e.target !== 0); break;
         case 'bossArrive': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' has arrived!</b>'); this.notice('The ' + CC.BOSS.name + ' is here!'); break;
@@ -246,6 +246,14 @@
           break;
         }
         case 'strategy': this.log(teamTag(t) + ' switches plan to <b>' + esc(CC.AI_STYLES[e.strategy].name) + '</b>', true); break;
+        case 'promoted': {
+          var vet = esc(CC.UNIT_TYPES[e.unitType].name);
+          if (e.team === 0 && !this.watching) {
+            if (e.unit === world.playerUnitId) this.notice('You reached rank ' + e.rank + ': +' + Math.round(e.rank * CC.VETERAN.bonus * 100) + '% health and damage');
+            else this.log('Your ' + vet.toLowerCase() + ' reached rank ' + e.rank);
+          } else this.log(teamTag(t) + ' ' + vet.toLowerCase() + ' reached rank ' + e.rank, true);
+          break;
+        }
         case 'disasterWarn': {
           var dn = CC.DISASTER.names[e.kind];
           this.log('<b class="warn">' + esc(dn) + ' coming!</b> ' + esc(CC.DISASTER_HINTS[e.kind]));
@@ -312,6 +320,14 @@
     }).join('');
   };
 
+  /** A veteran's rank beside its name, as gold chevrons, with knockouts to the next rank in the tooltip. */
+  function rankTag(u) {
+    if (!u.rank) return '';
+    var next = CC.VETERAN.kills[u.rank];
+    return ' <span class="rank" title="Rank ' + u.rank + ': +' + Math.round(u.rank * CC.VETERAN.bonus * 100) + '% health and damage' +
+      (next ? ', ' + (next - u.kills) + ' more knockouts to rank ' + (u.rank + 1) : '') + '">' + new Array(u.rank + 1).join('▴') + '</span>';
+  }
+
   /** One team on the simple screen: name, one short fact and its base health. */
   function simpleTeam(world, t) {
     var units = world.teamUnits(t.id, true).length, right;
@@ -334,13 +350,13 @@
     if (!this.detailed) {
       // the simple card: what you are, your health, your gun, and what your squad is doing
       this.unitEl.innerHTML =
-        '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + '<span class="right dim">' + esc(w.name) + (w.ammo ? ' · ' + u.ammo : '') + '</span></div>' +
+        '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + rankTag(u) + '<span class="right dim">' + esc(w.name) + (w.ammo ? ' · ' + u.ammo : '') + '</span></div>' +
         '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
         '<div class="dim">Squad of ' + mates + ': ' + esc(CC.ORDER_NAMES[world.teams[0].squadOrder] || '') + '</div>';
       return;
     }
     this.unitEl.innerHTML =
-      '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + '<span class="right dim">' + mates + ' in squad</span></div>' +
+      '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + rankTag(u) + '<span class="right dim">' + mates + ' in squad</span></div>' +
       '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
       '<div>' + esc(w.name) + (w.ammo ? ' · ' + u.ammo + ' left' : '') + '</div>' +
       (CC.heightAt(u.x, u.z) > 1.2 ? '<div class="good">High ground: longer range, harder hits</div>' : '') +

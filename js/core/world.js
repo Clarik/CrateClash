@@ -187,7 +187,8 @@
       target: null, scanT: this.rng.next() * 0.2, aiT: this.rng.next() * 0.25,
       crateTarget: null, walk: 0, flash: 0, aimHold: 0, siege: null,
       armor: t.armor || 'light', hurtT: -99, retreating: false,
-      knife: !!t.canCarry, knifeCd: 0, slam: null, swingT: 0
+      knife: !!t.canCarry, knifeCd: 0, slam: null, swingT: 0,
+      kills: 0, rank: 0, baseHp: t.hp
     };
     this.units.push(u);
     return u;
@@ -808,7 +809,7 @@
     for (var i = 0; i < hits.length; i++) {
       var h = hits[i];
       if (h.kind === 'hq') { this.damageHq(this.teams[h.team], dmg, u.team, wkey); continue; }
-      this.damageUnit(h, dmg, u.team, wkey);
+      this.damageUnit(h, dmg, u.team, wkey, u);
       if (w.knock && h.alive && !h.static && h.type !== 'boss') {
         var d = CC.dist(u.x, u.z, h.x, h.z) || 1;
         h.x += (h.x - u.x) / d * w.knock;
@@ -1017,7 +1018,8 @@
     }
   };
 
-  World.prototype.damageUnit = function (u, amount, byTeam, weapon) {
+  /** src: the unit that dealt the damage, or its id (for a shot), if any: it gets the credit for a knockout. */
+  World.prototype.damageUnit = function (u, amount, byTeam, weapon, src) {
     if (!u.alive) return;
     if (weapon) amount *= CC.damageMult(weapon, u.armor);
     if (this.raid && byTeam != null && byTeam !== u.team) {
@@ -1030,7 +1032,7 @@
     u.hp -= amount;
     u.hurtT = this.time;
     u.flash = 0.15;
-    if (u.hp <= 0) this.killUnit(u, byTeam);
+    if (u.hp <= 0) this.killUnit(u, byTeam, src);
   };
 
   World.prototype.damageHq = function (team, amount, byTeam, weapon) {
@@ -1058,8 +1060,14 @@
   World.prototype.callBaseBackup = function (team) {
     team.backupsCalled++;
     var ids = [];
-    for (var i = 0; i < CC.BASE_BACKUP.units.length; i++) ids.push(this.spawnAtBase(team, CC.BASE_BACKUP.units[i]).id);
-    this.emit('baseBackup', { team: team.id, units: ids, x: team.hq.x, z: team.hq.z, left: Math.round(CC.BASE_BACKUP.at[team.backupsCalled - 1] * 100) });
+    // backup arrives seasoned, so it can stand up to veterans: rank 1 at 75% and 50%, rank 2 at 25%
+    var rank = CC.BASE_BACKUP.ranks[team.backupsCalled - 1];
+    for (var i = 0; i < CC.BASE_BACKUP.units.length; i++) {
+      var b = this.spawnAtBase(team, CC.BASE_BACKUP.units[i]);
+      this.setRank(b, rank);
+      ids.push(b.id);
+    }
+    this.emit('baseBackup', { team: team.id, units: ids, rank: rank, x: team.hq.x, z: team.hq.z, left: Math.round(CC.BASE_BACKUP.at[team.backupsCalled - 1] * 100) });
   };
 
   /** Endless War: units a team may still add before it reaches the cap. */
@@ -1071,8 +1079,14 @@
   World.prototype.callEndlessBackup = function (team) {
     team.backupCd = CC.ENDLESS.backupCd;
     var n = Math.min(CC.ENDLESS.backup.length, this.roomFor(team)), ids = [];
-    for (var i = 0; i < n; i++) ids.push(this.spawnAtBase(team, CC.ENDLESS.backup[i]).id);
-    if (ids.length) this.emit('baseBackup', { team: team.id, units: ids, x: team.hq.x, z: team.hq.z, left: Math.round(team.hq.hp / team.hq.maxHp * 100) });
+    // the same ranks as in a normal match: rank 2 once the base is at a quarter or less, rank 1 otherwise
+    var rank = team.hq.hp <= team.hq.maxHp * CC.BASE_BACKUP.at[CC.BASE_BACKUP.at.length - 1] ? CC.BASE_BACKUP.ranks[CC.BASE_BACKUP.ranks.length - 1] : CC.BASE_BACKUP.ranks[0];
+    for (var i = 0; i < n; i++) {
+      var b = this.spawnAtBase(team, CC.ENDLESS.backup[i]);
+      this.setRank(b, rank);
+      ids.push(b.id);
+    }
+    if (ids.length) this.emit('baseBackup', { team: team.id, units: ids, rank: rank, x: team.hq.x, z: team.hq.z, left: Math.round(team.hq.hp / team.hq.maxHp * 100) });
   };
 
   /** Endless War: count down knocked-out bases and bring them back at full health. */
@@ -1094,7 +1108,7 @@
     }
   };
 
-  World.prototype.killUnit = function (u, byTeam) {
+  World.prototype.killUnit = function (u, byTeam, src) {
     if (!u.alive) return;
     u.alive = false;
     u.hp = 0;
@@ -1110,10 +1124,39 @@
         killer.stats.allyKills++;
         this.ff.kills++;
         this.emit('allyKill', { team: byTeam, victim: u.team, unitType: u.type, x: u.x, z: u.z });
-      } else killer.stats.kills++;
+      } else {
+        killer.stats.kills++;
+        this.creditKill(src, byTeam);
+      }
     }
     this.emit('death', { unit: u.id, team: u.team, unitType: u.type, x: u.x, z: u.z, by: byTeam });
     if (u.type === 'boss') this.emit('bossDown', { by: byTeam, x: u.x, z: u.z });
+  };
+
+  /**
+   * Squad veterans: the unit that knocked out an enemy unit counts it, and ranks up at 2, 5 and 10.
+   * Each rank adds CC.VETERAN.bonus of its starting health (and heals that much) and of its damage.
+   * A shot whose shooter has died credits nobody.
+   */
+  World.prototype.creditKill = function (src, byTeam) {
+    var s = typeof src === 'number' ? this.unitById(src) : src;
+    if (!s || !s.alive || s.team !== byTeam || !CC.canRankUp(s.type)) return;
+    s.kills++;
+    var r = CC.rankFor(s.kills);
+    if (r <= s.rank) return;
+    this.setRank(s, r);
+    this.emit('promoted', { unit: s.id, team: s.team, unitType: s.type, rank: r, x: s.x, z: s.z });
+  };
+
+  /** Give a unit a rank: more health (healed by the same amount) and harder hits. Its knockouts count from that rank on. */
+  World.prototype.setRank = function (u, r) {
+    if (!CC.canRankUp(u.type) || r <= u.rank) return;
+    var gain = (r - u.rank) * CC.VETERAN.bonus * u.baseHp;
+    u.rank = r;
+    u.maxHp += gain;
+    u.hp = Math.min(u.maxHp, u.hp + gain);
+    u.dmgMult = 1 + r * CC.VETERAN.bonus;
+    u.kills = Math.max(u.kills, r > 0 ? CC.VETERAN.kills[r - 1] : 0);
   };
 
   /** Boss Raid bookkeeping: one allied team hurt another. */
@@ -1133,7 +1176,7 @@
       var u = this.units[i];
       if (!u.alive || u.team === p.team) continue;
       var d = CC.dist(x, z, u.x, u.z) - u.radius;
-      if (d <= r) this.damageUnit(u, p.dmg * (1 - 0.5 * CC.clamp(d / r, 0, 1)), p.team, p.weapon);
+      if (d <= r) this.damageUnit(u, p.dmg * (1 - 0.5 * CC.clamp(d / r, 0, 1)), p.team, p.weapon, p.owner);
     }
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
@@ -1195,7 +1238,7 @@
           var dx = u.x - p.x, dz = u.z - p.z;
           if (dx * dx + dz * dz > hr * hr) continue;
           if (p.splash > 0) this.explode(p, p.x, p.z);
-          else { this.damageUnit(u, p.dmg, p.team, p.weapon); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
+          else { this.damageUnit(u, p.dmg, p.team, p.weapon, p.owner); this.emit('impact', { x: p.x, z: p.z, y: p.y }); }
           dead = true;
         }
         if (!dead && p.ttl <= 0) {

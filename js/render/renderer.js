@@ -256,6 +256,9 @@
       o.fill.position.x = -(1 - frac) * 0.5 * o.barW;
       o.fill.material.color.setHex(frac > 0.5 ? 0x4ade80 : (frac > 0.25 ? 0xfacc15 : 0xef4444));
       o.bar.quaternion.copy(self.camera.quaternion);
+      // veteran rank: gold chevrons above the health bar, one per rank
+      if ((u.rank || 0) !== o.rank) self.setChevrons(o, u);
+      if (o.chev) o.chev.quaternion.copy(self.camera.quaternion);
     });
     this.unitObjs.forEach(function (o, id) {
       if (!seen[id]) { self.scene.remove(o.root); o.model.torsoMat.dispose(); self.unitObjs.delete(id); }
@@ -365,6 +368,29 @@
     bar.renderOrder = 10;
     if (u.type !== 'boss') root.add(bar); // the boss's health is the big bar at the top of the screen
     return { root: root, model: model, bar: bar, fill: fill, barW: barW };
+  };
+
+  /** A veteran's rank as 1 to 3 gold chevrons over its head; they always face the camera. */
+  Renderer.prototype.setChevrons = function (o, u) {
+    o.rank = u.rank || 0;
+    if (o.chev) { o.root.remove(o.chev); o.chev = null; }
+    if (!o.rank) return;
+    if (!this.chevGeo) {
+      var sh = new THREE.Shape();
+      sh.moveTo(-0.26, 0); sh.lineTo(0, 0.16); sh.lineTo(0.26, 0); sh.lineTo(0.26, 0.09); sh.lineTo(0, 0.25); sh.lineTo(-0.26, 0.09); sh.lineTo(-0.26, 0);
+      this.chevGeo = new THREE.ShapeGeometry(sh);
+      this.chevMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, depthWrite: false, side: THREE.DoubleSide });
+    }
+    var g = new THREE.Group();
+    for (var i = 0; i < o.rank; i++) {
+      var m = new THREE.Mesh(this.chevGeo, this.chevMat);
+      m.position.y = i * 0.17;
+      m.renderOrder = 11;
+      g.add(m);
+    }
+    g.position.y = o.bar.position.y + 0.22;
+    o.chev = g;
+    o.root.add(g);
   };
 
   Renderer.prototype.makeShot = function (p, team) {
@@ -576,6 +602,7 @@
         case 'crateLand': this.spawnRing(e.x, e.z, 0xcbb98a, 1.6); break;
         case 'built': this.spawnRing(e.x, e.z, world.teams[e.team].color, 3.5); break;
         case 'baseBackup': this.spawnRing(e.x, e.z, world.teams[e.team].color, 5); break;
+        case 'promoted': this.spawnRing(e.x, e.z, 0xfacc15, 1.6); break;
         case 'hqOnline': this.spawnRing(e.x, e.z, world.teams[e.team].color, 6); break;
         case 'shieldHit': if (this.time - (this.lastShieldFx || 0) > 0.3) { this.lastShieldFx = this.time; this.spawnRing(e.x, e.z, 0x9fe8ff, 4); } break;
         case 'lunge': this.spawnSmoke(e.fromX, 0.3 + CC.heightAt(e.fromX, e.fromZ), e.fromZ); break;

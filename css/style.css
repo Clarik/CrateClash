@@ -133,3 +133,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .moreRow { margin-top: 10px; }
 .more { margin-top: 4px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); }
 .more.hidden { display: none; }
+.rank { color: #facc15; font-weight: 800; letter-spacing: -1px; }
