@@ -29,6 +29,12 @@
   CC.REINFORCE_COOLDOWN = 30; // backup for a team that just lost its last unit
   // a base calls backup each time it falls past another quarter of its health (75%, 50%, 25%), once each
   CC.BASE_BACKUP = { at: [0.75, 0.5, 0.25], units: ['trooper', 'trooper'] };
+  // Endless War: no winner. A base knocked out goes offline for downTime seconds, then comes back
+  // at full health; a base under attack calls backup at most every backupCd seconds; no team may
+  // field more than unitCap units, so a long session stays playable.
+  // A base that comes back is shielded for shield seconds and sends out its backup at once, so a
+  // team camping outside cannot knock it straight back down.
+  CC.ENDLESS = { downTime: 20, backupCd: 20, backup: ['trooper', 'trooper'], unitCap: 20, shield: 15 };
   // how hard every AI squad (yours included) fights: earlier and bolder waves, a wider eye for enemies,
   // fewer called-off attacks, and later retreats to heal
   CC.AGGRO = { firstAttack: 0.7, edge: 0.8, regroup: 8, rallyMax: 10, giveUp: 0.45, engage: 1.3, retreatAt: 0.75 };

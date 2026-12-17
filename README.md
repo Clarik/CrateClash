@@ -33,7 +33,7 @@ The title screen sets up the match, and the game remembers your choices:
 
 - **Team names and colours:** type a name for each team and click a colour. Eight colours are on offer and no two teams can share one; picking a colour another team wears swaps the two. An empty name uses the colour's name.
 - **Play or watch:** play your team, or pick **Watch the AI** and every team is run by the AI (see below).
-- **Game:** **Versus** (every team for itself) or **Boss Raid** (every team against one giant boss, see below).
+- **Game:** **Versus** (every team for itself), **Boss Raid** (every team against one giant boss, see below) or **Endless War** (no winner and no end, see below).
 - **Rivals:** one AI team for a duel, two for a three-way fight or three for a four-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it. With four teams crates come a little faster.
 - **Plan for each AI team:** click the button at the end of an AI team's row to pick its plan, or leave it on Random plan for a different one each match (plans are listed under The AI teams).
 - **Map:** one of four environments, or Random for a different one each match.
@@ -81,6 +81,17 @@ Turn **Disasters** on in the setup screen and random weather and earthquakes hit
 - **In Boss Raid** the boss suffers too: a bolt that hits it takes 2 percent of its health, each earthquake jolt a little more, rain slows it and fog shortens how far it lobs shells and rockets.
 
 How much do they matter? In AI-only matches on Normal (same seeds, with and without disasters), disasters directly knocked out about 2 percent of the units lost and finished off a base in 2 of 52 matches. They change the course of a match more than that suggests, through lost crates, toppled stacks and fights that start in the fog: the winner changed about 1 match in 5 more often than a tiny random nudge alone changes it. Match length stayed about the same. Boss Raid gets harder: AI-only raids were won about 5 to 7 times in 10 with disasters on, against 6 to 8 without, because storms and quakes wear down allied bases and squads that are already close to losing.
+
+## Endless War
+
+Pick **Endless War** on the title screen for a battle that never ends: no winner, no loser, just fighting for as long as you like. You can play it or watch the AI, with any map, any number of rivals and disasters on or off.
+
+- **Bases come back:** a base that is knocked out goes offline for 20 seconds (its gun is quiet and it can't be hit), then comes back at full health with a 15-second shield and 2 fresh troopers. The shield stops a team camping outside from knocking it straight back down.
+- **Backup when attacked:** a base that takes damage sends out 2 troopers, at most once every 20 seconds (in place of the 75/50/25% backup of the other modes).
+- **Unit cap:** backup never takes a team past 20 units, so long sessions stay smooth.
+- **Score:** the scoreboard keeps a running count for each team: knockouts, bases knocked out and units built. Press **T** (or pause with Esc) to go back to the setup screen when you are done.
+
+In simulation, 40-minute AI-only sessions on every map kept going with no more than 12 units on a team, steady memory use, and no team knocking another's base out over and over.
 
 ## Boss Raid
 

@@ -45,3 +45,9 @@ test('disasters on, watched at 8x: the weather bar warns, then shows each disast
   assert.match(out, /disasters seen: \w/);
   assert.match(out, /OK\s*$/);
 });
+
+test('Endless War, watched at 8x: running score, bases knocked out and back, never an end screen', function () {
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '10', 'endless:hills'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(out, /endless ok/);
+  assert.match(out, /OK\s*$/);
+});

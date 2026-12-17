@@ -35,9 +35,15 @@
     });
     // what kind of match: every team for itself, or everyone against the boss
     modeRow.appendChild(node('span', 'dim gap', 'Game:'));
-    this.gameBtns = [['versus', 'Versus'], ['raid', 'Boss Raid']].map(function (m) {
+    var gameTips = {
+      versus: 'Every team for itself: last base standing wins.',
+      raid: 'Every team works together against one giant boss. Shots hurt allies too.',
+      endless: 'No winner and no end: a knocked-out base comes back after 20 seconds, and a base under attack sends out troopers. Play as long as you like.'
+    };
+    this.gameKeys = ['versus', 'raid', 'endless'];
+    this.gameBtns = [['versus', 'Versus'], ['raid', 'Boss Raid'], ['endless', 'Endless War']].map(function (m) {
       var b = node('button', 'ghost', m[1]);
-      b.title = m[0] === 'raid' ? 'Every team works together against one giant boss. Shots hurt allies too.' : 'Every team for itself: last base standing wins.';
+      b.title = gameTips[m[0]];
       b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.game = m[0]; self.changed(); });
       modeRow.appendChild(b);
       return b;
@@ -180,7 +186,8 @@
       b.textContent = String(watch ? k + 2 : k + 1);
       b.title = watch ? (k + 2) + ' AI teams' : (k + 1) + ' AI ' + (raid ? (k === 0 ? 'ally' : 'allies') : (k === 0 ? 'team' : 'teams'));
     });
-    this.gameBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'versus' : 'raid') === s.game); });
+    var keys = this.gameKeys;
+    this.gameBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.game); });
     this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
     this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
     this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });

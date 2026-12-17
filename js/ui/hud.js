@@ -169,7 +169,7 @@
           break;
         case 'baseBackup':
           this.log(teamTag(t) + "'s base is down to " + e.left + '% and called ' + e.units.length + ' backup trooper' + (e.units.length === 1 ? '' : 's'));
-          if (e.team === 0 && !this.watching) this.notice('Backup is here: your base is down to ' + e.left + '%');
+          if (e.team === 0 && !this.watching) this.notice(world.endless ? 'Backup is here' : 'Backup is here: your base is down to ' + e.left + '%');
           break;
         case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teamOf(e.target))); break;
         case 'bossArrive': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' has arrived!</b>'); this.notice('The ' + CC.BOSS.name + ' is here!'); break;
@@ -189,7 +189,16 @@
         case 'allyKill':
           if (this.watching || e.team === 0 || e.victim === 0) this.log('<b class="warn">Friendly fire:</b> ' + teamTag(t) + ' knocked out a ' + teamTag(world.teams[e.victim]) + ' ' + esc(CC.UNIT_TYPES[e.unitType].name.toLowerCase()));
           break;
-        case 'hqDestroyed': this.log(teamTag(t) + ' base destroyed!'); break;
+        case 'hqDestroyed':
+          if (e.endless) {
+            this.log(teamTag(t) + ' base knocked out' + (e.by != null ? ' by ' + teamTag(world.teamOf(e.by)) : '') + ', back in ' + CC.ENDLESS.downTime + ' s');
+            if (e.team === 0 && !this.watching) this.notice('Your base is knocked out! Back in ' + CC.ENDLESS.downTime + ' s');
+          } else this.log(teamTag(t) + ' base destroyed!');
+          break;
+        case 'hqOnline':
+          this.log(teamTag(t) + ' base is back up');
+          if (e.team === 0 && !this.watching) this.notice('Your base is back up');
+          break;
         case 'eliminated':
           if (world.raid) {
             this.log(teamTag(t) + ' lost its base; its squad fights on');
@@ -264,8 +273,18 @@
   };
 
   Hud.prototype.drawTeams = function (world) {
-    var raid = world.raid;
+    var raid = world.raid, endless = world.endless;
     this.teamsEl.innerHTML = world.teams.map(function (t) {
+      if (endless) {
+        // Endless War: a running score instead of a race to the last base
+        var n = world.teamUnits(t.id, true).length;
+        var state = t.hq.hp <= 0 ? 'base back in ' + Math.ceil(t.downT) + ' s' : n + ' units · pad ' + t.pad.crates.length + (t.shieldT > 0 ? ' · shielded' : '');
+        return '<div class="team">' +
+          '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
+          '<span class="right">' + state + '</span></div>' +
+          '<div class="sub">' + (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + ' · ') + t.stats.kills + ' KOs · ' + t.stats.basesDown + ' bases knocked out · ' + t.stats.built + ' built</div>' +
+          '<div class="bar"><div style="width:' + (t.hq.hp / t.hq.maxHp * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
+      }
       var score = raid ? Math.round(t.stats.bossDmg) + ' boss dmg' + (t.stats.allyKills ? ' · ' + t.stats.allyKills + ' ally KOs' : '') : t.stats.kills + ' KOs';
       var sub = raid ? (t.isPlayer ? '' : esc(t.brain ? t.brain.style.name : '') + ' · ') + score
         : (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + (t.alive && t.brain.adapt !== 'steady' ? ' · <span class="mood">' + esc(t.brain.adapt) + '</span>' : '') + (t.alive ? ' · ' + score : ''));

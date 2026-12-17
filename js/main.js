@@ -41,7 +41,7 @@
   function newGame() {
     var mapKey = CC.resolveMap(setup);
     watching = setup.mode === 'watch';
-    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, raid: setup.game === 'raid', disasters: setup.disasters, teams: CC.makeTeams(setup, mapKey) });
+    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, raid: setup.game === 'raid', endless: setup.game === 'endless', disasters: setup.disasters, teams: CC.makeTeams(setup, mapKey) });
     renderer.build(world);
     hud.reset();
     hud.setWatching(watching);

@@ -20,6 +20,7 @@
     this.winner = null;              // spectator matches: id of the last team standing (null for a draw)
     this.overtime = false;
     this.raid = !!opts.raid;         // Boss Raid: every team against the Junk Titan, friendly fire on
+    this.endless = !this.raid && !!opts.endless; // Endless War: no winner, bases come back, nobody is knocked out
     this.boss = null;                // the boss unit once it has arrived
     this.raidResult = null;
     this.disasterOn = !!opts.disasters; // random rain, fog, lightning and earthquakes (CC.Disaster)          // 'win' when the boss falls, 'lose' when the bases do
@@ -109,7 +110,10 @@
       backupsCalled: 0,    // how many of the base's backups (at 75%, 50% and 25% health) have come
       squadOrder: 'gather',
       buildQueue: [],      // your list of what to build next, by crate count (number keys add, ~ removes the first)
-      stats: { built: 0, kills: 0, lost: 0, bossDmg: 0, allyHurt: 0, allyKills: 0 },
+      stats: { built: 0, kills: 0, lost: 0, bossDmg: 0, allyHurt: 0, allyKills: 0, basesDown: 0 },
+      downT: 0,            // Endless War: seconds until a knocked-out base is back
+      backupCd: 0,         // Endless War: seconds until the base can call backup again
+      shieldT: 0,          // Endless War: seconds a base that has just come back cannot be hurt
       brain: null
     };
     return team;
@@ -572,7 +576,8 @@
 
   World.prototype.targetAlive = function (t) {
     if (!t) return false;
-    if (t.kind === 'hq') return t.hp > 0 && this.teams[t.team].alive;
+    // a base just back up in Endless War is shielded, so nobody wastes shots on it
+    if (t.kind === 'hq') return t.hp > 0 && this.teams[t.team].alive && !(this.teams[t.team].shieldT > 0);
     return t.alive;
   };
 
@@ -1031,17 +1036,21 @@
   World.prototype.damageHq = function (team, amount, byTeam, weapon) {
     var hq = team.hq;
     if (hq.hp <= 0 || !team.alive) return;
+    if (team.shieldT > 0) { this.emit('shieldHit', { team: team.id, x: hq.x, z: hq.z }); return; } // Endless War: just back up
     if (weapon) amount *= CC.damageMult(weapon, 'structure');
     if (this.raid && byTeam != null && byTeam !== CC.BOSS_TEAM && byTeam !== team.id) this.friendlyFire(byTeam, team.id, Math.min(amount, hq.hp));
     hq.hp -= amount;
     hq.hurtT = this.time;
     this.emit('hqHit', { team: team.id, by: byTeam });
+    // Endless War: a base under attack calls backup now and then instead of at set marks
+    if (this.endless) { if (hq.hp > 0 && team.backupCd <= 0) this.callEndlessBackup(team); }
     // each quarter of health lost calls backup once; repairs never re-arm it
-    while (hq.hp > 0 && team.backupsCalled < CC.BASE_BACKUP.at.length && hq.hp <= hq.maxHp * CC.BASE_BACKUP.at[team.backupsCalled]) this.callBaseBackup(team);
+    else while (hq.hp > 0 && team.backupsCalled < CC.BASE_BACKUP.at.length && hq.hp <= hq.maxHp * CC.BASE_BACKUP.at[team.backupsCalled]) this.callBaseBackup(team);
     if (hq.hp <= 0) {
       hq.hp = 0;
-      if (byTeam != null) this.teamOf(byTeam).stats.kills++;
-      this.emit('hqDestroyed', { team: team.id, by: byTeam, x: hq.x, z: hq.z });
+      if (byTeam != null) { this.teamOf(byTeam).stats.kills++; this.teamOf(byTeam).stats.basesDown++; }
+      if (this.endless) team.downT = CC.ENDLESS.downTime;
+      this.emit('hqDestroyed', { team: team.id, by: byTeam, x: hq.x, z: hq.z, endless: this.endless });
     }
   };
 
@@ -1051,6 +1060,38 @@
     var ids = [];
     for (var i = 0; i < CC.BASE_BACKUP.units.length; i++) ids.push(this.spawnAtBase(team, CC.BASE_BACKUP.units[i]).id);
     this.emit('baseBackup', { team: team.id, units: ids, x: team.hq.x, z: team.hq.z, left: Math.round(CC.BASE_BACKUP.at[team.backupsCalled - 1] * 100) });
+  };
+
+  /** Endless War: units a team may still add before it reaches the cap. */
+  World.prototype.roomFor = function (team) {
+    return this.endless ? Math.max(0, CC.ENDLESS.unitCap - this.teamUnits(team.id, true).length) : Infinity;
+  };
+
+  /** Endless War: a base under attack sends out fresh troopers, at most every backupCd seconds. */
+  World.prototype.callEndlessBackup = function (team) {
+    team.backupCd = CC.ENDLESS.backupCd;
+    var n = Math.min(CC.ENDLESS.backup.length, this.roomFor(team)), ids = [];
+    for (var i = 0; i < n; i++) ids.push(this.spawnAtBase(team, CC.ENDLESS.backup[i]).id);
+    if (ids.length) this.emit('baseBackup', { team: team.id, units: ids, x: team.hq.x, z: team.hq.z, left: Math.round(team.hq.hp / team.hq.maxHp * 100) });
+  };
+
+  /** Endless War: count down knocked-out bases and bring them back at full health. */
+  World.prototype.updateEndlessBases = function (dt) {
+    for (var i = 0; i < this.teams.length; i++) {
+      var t = this.teams[i];
+      if (t.backupCd > 0) t.backupCd -= dt;
+      if (t.shieldT > 0) t.shieldT = Math.max(0, t.shieldT - dt);
+      if (t.hq.hp > 0 || t.downT <= 0) continue;
+      t.downT -= dt;
+      if (t.downT <= 0) {
+        t.downT = 0;
+        t.hq.hp = t.hq.maxHp;
+        t.backupsCalled = 0;
+        t.shieldT = CC.ENDLESS.shield;
+        this.emit('hqOnline', { team: t.id, x: t.hq.x, z: t.hq.z });
+        this.callEndlessBackup(t);
+      }
+    }
   };
 
   World.prototype.killUnit = function (u, byTeam) {
@@ -1305,7 +1346,7 @@
     for (var i = 0; i < this.teams.length; i++) {
       var t = this.teams[i];
       if (!t.alive) continue;
-      if (t.hq.hp <= 0) { this.eliminate(t, null); continue; }
+      if (t.hq.hp <= 0 && !this.endless) { this.eliminate(t, null); continue; }
       if (this.teamUnits(t.id, true).length === 0) {
         // squad wiped out: the HQ sends a backup trooper right away if its backup is ready;
         // otherwise the team waits for the slow trickle. Only a destroyed HQ knocks a team out.
@@ -1317,6 +1358,7 @@
         }
       }
     }
+    if (this.endless) return; // Endless War never ends by itself
     if (this.raid) {
       // the raid is won when the boss falls and lost only when every base has fallen;
       // a team without a base fights on with the units it has left
@@ -1394,7 +1436,8 @@
       this.updateReinforcements(this.teams[i], dt);
     }
     this.updateBaseHealing(dt);
-    if (this.spectator && !this.raid && this.time >= CC.OVERTIME) {
+    if (this.endless) this.updateEndlessBases(dt);
+    if (this.spectator && !this.raid && !this.endless && this.time >= CC.OVERTIME) {
       if (!this.overtime) { this.overtime = true; this.emit('overtime', {}); }
       for (i = 0; i < this.teams.length; i++) if (this.teams[i].alive) this.teams[i].hq.hp -= CC.OVERTIME_DECAY * dt;
     }

@@ -576,6 +576,8 @@
         case 'crateLand': this.spawnRing(e.x, e.z, 0xcbb98a, 1.6); break;
         case 'built': this.spawnRing(e.x, e.z, world.teams[e.team].color, 3.5); break;
         case 'baseBackup': this.spawnRing(e.x, e.z, world.teams[e.team].color, 5); break;
+        case 'hqOnline': this.spawnRing(e.x, e.z, world.teams[e.team].color, 6); break;
+        case 'shieldHit': if (this.time - (this.lastShieldFx || 0) > 0.3) { this.lastShieldFx = this.time; this.spawnRing(e.x, e.z, 0x9fe8ff, 4); } break;
         case 'lunge': this.spawnSmoke(e.fromX, 0.3 + CC.heightAt(e.fromX, e.fromZ), e.fromZ); break;
         case 'bossArrive': this.spawnRing(e.x, e.z, 0xff7a3d, 10); this.spawnExplosion(e.x, e.z, 5); this.shake = 0.6; break;
         case 'repaired': this.spawnRing(e.x, e.z, 0x4ade80, 9); break;

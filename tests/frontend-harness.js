@@ -25,8 +25,9 @@ var store = {};
 // 'map:<key>' or 'watch:<key>' starts with a saved setup on that map with three AI teams;
 // 'raid:<key>' and 'raidwatch:<key>' do the same for a Boss Raid, played or watched
 // 'storm:<key>' watches a match with disasters on
-var preset = /^(map|watch|raid|raidwatch|storm):(\w+)$/.exec(process.argv[4] || '');
-if (preset) store['crateclash.setup'] = JSON.stringify({ mode: /watch|storm/.test(preset[1]) ? 'watch' : 'play', game: /raid/.test(preset[1]) ? 'raid' : 'versus', map: preset[2], aiTeams: preset[1] === 'raid' ? 2 : 3, disasters: preset[1] === 'storm' });
+// 'endless:<key>' watches an Endless War match
+var preset = /^(map|watch|raid|raidwatch|storm|endless):(\w+)$/.exec(process.argv[4] || '');
+if (preset) store['crateclash.setup'] = JSON.stringify({ mode: /watch|storm|endless/.test(preset[1]) ? 'watch' : 'play', game: /raid/.test(preset[1]) ? 'raid' : preset[1] === 'endless' ? 'endless' : 'versus', map: preset[2], aiTeams: preset[1] === 'raid' ? 2 : 3, disasters: preset[1] === 'storm' });
 var sandbox = { console: console, document: document, window: win, Math: Math, Date: Date, setTimeout: setTimeout, clearTimeout: clearTimeout, performance: { now: function () { return Date.now(); } },
   localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = String(v); } },
   requestAnimationFrame: function (f) { rafQ.push(f); return rafQ.length; }, navigator: { userAgent: 'node' }, AudioContext: undefined, Float32Array: Float32Array, Uint8Array: Uint8Array, Uint8ClampedArray: Uint8ClampedArray, Uint16Array: Uint16Array, Uint32Array: Uint32Array, Int32Array: Int32Array, Int8Array: Int8Array, Int16Array: Int16Array, Float64Array: Float64Array, ArrayBuffer: ArrayBuffer, DataView: DataView, Map: Map, Set: Set, WeakMap: WeakMap, Symbol: Symbol, Promise: Promise, Error: Error, JSON: JSON };
@@ -112,6 +113,24 @@ if (preset && /raid/.test(preset[1])) {
   key('r', true); key('r', false); frames(30);
   need(hidden('endOv') && /arrives in/.test(bossBar.innerHTML), 'R should start a new raid');
   frames(60 * Number(process.argv[3] || 10));
+  console.log('OK');
+  process.exit(0);
+}
+if (preset && preset[1] === 'endless') {
+  // Endless War: the scoreboard keeps a running score, bases come back, and no end screen ever shows
+  document.getElementById('startBtn').fire('click');
+  frames(30);
+  key('4', true); key('4', false);
+  var teamsEl = document.getElementById('teams'), sawDown = false, k2 = 0;
+  while (k2 < 9000) {
+    frames(5, null, 100); k2 += 5;
+    if (/base back in \d+ s/.test(teamsEl.innerHTML)) sawDown = true;
+    if (!hidden('endOv')) throw new Error('Endless War should never end');
+    if (sawDown && /shielded/.test(teamsEl.innerHTML)) break;
+  }
+  if (!/bases knocked out/.test(teamsEl.innerHTML)) throw new Error('no running score: ' + teamsEl.innerHTML);
+  if (!sawDown) throw new Error('never saw a base knocked out');
+  console.log('endless ok after ' + k2 + ' frames');
   console.log('OK');
   process.exit(0);
 }
