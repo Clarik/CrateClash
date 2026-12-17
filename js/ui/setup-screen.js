@@ -1,4 +1,4 @@
-/* Crate Clash - the team setup on the title screen: names, colours, how many AI teams, AI difficulty. */
+/* Crate Clash - the setup on the title screen: play or watch, the game, teams and map up front; names, colours, plans, difficulty, disasters and the screen under More options. */
 (function (root) {
   'use strict';
   var CC = root.CC || (root.CC = {});
@@ -9,6 +9,7 @@
    */
   function SetupScreen(container, setup, onChange) {
     this.box = container;
+    this.moreOpen = false;   // More options starts folded away
     this.setup = CC.normalizeSetup(setup);
     this.onChange = onChange;
     this.build();
@@ -50,20 +51,44 @@
     });
     this.box.appendChild(modeRow);
 
-    this.labels = [];
-    for (var i = 0; i < 4; i++) this.rows.push(this.makeRow(i, i === 0 ? 'You' : 'AI ' + i));
-
-    var opts = node('div', 'setupOpts');
+    // the choices most matches need: how many teams and where. Everything else waits under More options.
+    var quick = node('div', 'setupOpts');
     this.countLabel = node('span', 'dim', 'Rivals:');
-    opts.appendChild(this.countLabel);
+    quick.appendChild(this.countLabel);
     this.countBtns = [1, 2, 3].map(function (n) {
       var b = node('button', 'ghost', String(n));
       b.title = n + ' AI ' + (n === 1 ? 'team' : 'teams');
       b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.aiTeams = n; self.changed(); });
-      opts.appendChild(b);
+      quick.appendChild(b);
       return b;
     });
-    this.diffLabel = node('span', 'dim gap', 'AI:');
+    quick.appendChild(node('span', 'dim gap', 'Map:'));
+    this.mapBtns = CC.MAP_KEYS.concat(['random']).map(function (k) {
+      var b = node('button', 'ghost', k === 'random' ? 'Random' : CC.MAPS[k].name);
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.map = k; self.changed(); });
+      quick.appendChild(b);
+      return { key: k, el: b };
+    });
+    this.box.appendChild(quick);
+    this.mapBlurb = node('div', 'dim blurb', '');
+    this.box.appendChild(this.mapBlurb);
+
+    // More options: team names, colours and AI plans, AI difficulty, disasters, how much the screen shows, reset
+    var moreRow = node('div', 'setupOpts moreRow');
+    this.moreBtn = node('button', 'ghost small', '');
+    this.moreBtn.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.moreOpen = !self.moreOpen; self.show(); });
+    moreRow.appendChild(this.moreBtn);
+    this.moreSummary = node('span', 'dim gap', '');
+    moreRow.appendChild(this.moreSummary);
+    this.box.appendChild(moreRow);
+    this.more = node('div', 'more');
+    this.box.appendChild(this.more);
+
+    this.labels = [];
+    for (var i = 0; i < 4; i++) this.rows.push(this.makeRow(i, i === 0 ? 'You' : 'AI ' + i));
+
+    var opts = node('div', 'setupOpts');
+    this.diffLabel = node('span', 'dim', 'AI:');
     opts.appendChild(this.diffLabel);
     this.diffBtns = ['easy', 'normal', 'hard'].map(function (d) {
       var b = node('button', 'ghost', CC.DIFFICULTY[d].name);
@@ -71,25 +96,26 @@
       opts.appendChild(b);
       return b;
     });
-    this.box.appendChild(opts);
-
-    var mapRow = node('div', 'setupOpts');
-    mapRow.appendChild(node('span', 'dim', 'Map:'));
-    this.mapBtns = CC.MAP_KEYS.concat(['random']).map(function (k) {
-      var b = node('button', 'ghost', k === 'random' ? 'Random' : CC.MAPS[k].name);
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.map = k; self.changed(); });
-      mapRow.appendChild(b);
-      return { key: k, el: b };
-    });
     // random disasters: rain, fog, lightning and earthquakes, for every team alike
     this.disasterBtn = node('button', 'ghost', '');
     this.disasterBtn.title = 'Rain, fog, lightning and earthquakes strike now and then, with a warning first. They hit every team, your unit and the crates alike.';
     this.disasterBtn.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.disasters = !self.setup.disasters; self.changed(); });
-    mapRow.appendChild(node('span', 'dim gap', 'Disasters:'));
-    mapRow.appendChild(this.disasterBtn);
-    this.box.appendChild(mapRow);
-    this.mapBlurb = node('div', 'dim blurb', '');
-    this.box.appendChild(this.mapBlurb);
+    opts.appendChild(node('span', 'dim gap', 'Disasters:'));
+    opts.appendChild(this.disasterBtn);
+    // how much the game screen shows: just what you need, or every panel
+    opts.appendChild(node('span', 'dim gap', 'Screen:'));
+    this.hudBtns = [['simple', 'Simple'], ['detailed', 'Detailed']].map(function (m) {
+      var b = node('button', 'ghost', m[1]);
+      b.title = m[0] === 'simple' ? 'Team health, your unit, your pad and build list, and a short key bar.' :
+        'Every panel: team plans and scores, the order buttons, the crate recipe strip, a bigger map and every message.';
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.hud = m[0]; self.changed(); });
+      opts.appendChild(b);
+      return b;
+    });
+    this.more.appendChild(opts);
+    // the page's reset button moves in here too
+    var reset = typeof document !== 'undefined' && document.getElementById ? document.getElementById('resetSetupBtn') : null;
+    if (reset) { var wrap = node('div', 'setupOpts'); wrap.appendChild(reset); this.more.appendChild(wrap); }
     this.show();
   };
 
@@ -131,7 +157,7 @@
       self.changed();
     });
     row.appendChild(strat);
-    this.box.appendChild(row);
+    this.more.appendChild(row);
     return { el: row, name: name, swatches: swatches, strat: strat };
   };
 
@@ -196,6 +222,22 @@
     this.mapBlurb.textContent = s.map === 'random' ? 'A different environment each match.' : CC.MAPS[s.map].blurb;
     var keys = ['easy', 'normal', 'hard'];
     this.diffBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.difficulty); });
+    this.hudBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'simple' : 'detailed') === s.hud); });
+    this.more.classList.toggle('hidden', !this.moreOpen);
+    this.moreBtn.textContent = this.moreOpen ? 'Fewer options ▴' : 'More options ▾';
+    this.moreSummary.textContent = this.moreOpen ? '' : CC.setupChanges(s).join(' · ');
+  };
+
+  /** What a setup changes from the defaults, in a few words each, shown beside More options while it is folded. */
+  CC.setupChanges = function (setup) {
+    var s = CC.normalizeSetup(setup), d = CC.defaultSetup(), out = [];
+    if (s.difficulty !== d.difficulty) out.push((s.game === 'raid' ? 'Boss ' : 'AI ') + CC.DIFFICULTY[s.difficulty].name.toLowerCase());
+    if (s.disasters) out.push('Disasters on');
+    if (s.hud === 'detailed') out.push('Detailed screen');
+    var looks = s.teams.some(function (t, i) { return t.name || t.color !== d.teams[i].color; });
+    if (looks) out.push('Your names and colours');
+    if (s.teams.some(function (t) { return t.strategy !== 'random'; })) out.push('Set AI plans');
+    return out;
   };
 
   CC.SetupScreen = SetupScreen;

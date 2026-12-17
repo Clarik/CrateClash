@@ -55,7 +55,12 @@ frames(5);
 if (process.argv[4] === 'setup') {
   // use the title screen's team setup: rename, recolour, one rival, hard AI, and check typing does not steer the game
   var box = document.getElementById('setup');
-  var rows = box.children.slice(1, 5), opts = box.children[5], mapRow = box.children[6];
+  var modeRow = box.children[0], quick = box.children[1], moreRow = box.children[3], more = box.children[4];
+  // the rarely used options start folded away under More options, and open with one click
+  if (!more.classList.contains('hidden') || !/More options/.test(moreRow.children[0].textContent)) throw new Error('More options should start folded: ' + moreRow.children[0].textContent);
+  moreRow.children[0].fire('click');
+  if (more.classList.contains('hidden')) throw new Error('More options should open');
+  var rows = more.children.slice(0, 4), opts = more.children[4];
   var nameBox = rows[0].children[1];
   nameBox.value = 'Crate Crew';
   nameBox.fire('input');
@@ -63,13 +68,12 @@ if (process.argv[4] === 'setup') {
   (listeners.keydown || []).forEach(function (f) { f({ key: 'r', target: nameBox, preventDefault: noop, repeat: false }); });
   rows[0].children[2].children[3].fire('click');   // green
   rows[1].children[2].children[3].fire('click');   // AI 1 asks for green too: swaps, you get red
-  opts.children[1].fire('click');                   // 1 AI team
-  opts.children[7].fire('click');                   // Hard
-  mapRow.children[4].fire('click');                 // River Crossing
+  quick.children[1].fire('click');                  // 1 AI team
+  opts.children[3].fire('click');                   // Hard
+  quick.children[5 + sandbox.CC.MAP_KEYS.indexOf('river')].fire('click'); // River Crossing
   rows[1].children[3].fire('click');                // AI 1: from a random plan to the first named one
-  var modeRow = box.children[0];
   modeRow.children[4].fire('click');                // Boss Raid
-  if (opts.children[0].textContent !== 'Allies:') throw new Error('in a raid the AI teams are allies: ' + opts.children[0].textContent);
+  if (quick.children[0].textContent !== 'Allies:') throw new Error('in a raid the AI teams are allies: ' + quick.children[0].textContent);
   var firstPlan = sandbox.CC.STRATEGY_KEYS[0];
   var saved = JSON.parse(store['crateclash.setup']);
   if (saved.game !== 'raid') throw new Error('raid not saved');
@@ -77,10 +81,25 @@ if (process.argv[4] === 'setup') {
       saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river' || saved.teams[1].strategy !== firstPlan) throw new Error('setup not saved: ' + store['crateclash.setup']);
   if (!rows[2].classList.contains('off') || !rows[3].classList.contains('off')) throw new Error('unused team rows should be greyed out');
   // the Disasters toggle: off by default, on after a click, saved with the setup
-  var disBtn = mapRow.children[mapRow.children.length - 1];
+  var disBtn = opts.children[5];
   if (disBtn.textContent !== 'Off' || JSON.parse(store['crateclash.setup']).disasters) throw new Error('disasters should start off: ' + disBtn.textContent);
   disBtn.fire('click');
   if (disBtn.textContent !== 'On' || !JSON.parse(store['crateclash.setup']).disasters) throw new Error('the toggle should switch disasters on: ' + store['crateclash.setup']);
+  // the screen: simple by default, Detailed is saved and brings back every panel
+  if (JSON.parse(store['crateclash.setup']).hud !== 'simple') throw new Error('the screen should start simple');
+  opts.children[8].fire('click');
+  if (JSON.parse(store['crateclash.setup']).hud !== 'detailed') throw new Error('Detailed should be saved: ' + store['crateclash.setup']);
+  // folded again, the line beside More options says what was changed
+  moreRow.children[0].fire('click');
+  if (!more.classList.contains('hidden')) throw new Error('More options should fold again');
+  var sum = moreRow.children[1].textContent;
+  if (!/Boss hard/.test(sum) || !/Disasters on/.test(sum) || !/Detailed screen/.test(sum) || !/names and colours/.test(sum)) throw new Error('summary should list the changes: ' + sum);
+  console.log('summary: ' + sum);
+  if (document.getElementById('hud').classList.contains('simple')) throw new Error('the detailed screen should not be simple');
+  // back to Simple for the rest of the run
+  moreRow.children[0].fire('click');
+  opts.children[7].fire('click');
+  if (!document.getElementById('hud').classList.contains('simple')) throw new Error('Simple should switch the screen back');
   console.log('setup ' + store['crateclash.setup']);
 }
 if (preset && /raid/.test(preset[1])) {
@@ -124,11 +143,11 @@ if (preset && preset[1] === 'endless') {
   var teamsEl = document.getElementById('teams'), sawDown = false, k2 = 0;
   while (k2 < 9000) {
     frames(5, null, 100); k2 += 5;
-    if (/base back in \d+ s/.test(teamsEl.innerHTML)) sawDown = true;
+    if (/back in \d+ s/.test(teamsEl.innerHTML)) sawDown = true;
     if (!hidden('endOv')) throw new Error('Endless War should never end');
     if (sawDown && /shielded/.test(teamsEl.innerHTML)) break;
   }
-  if (!/bases knocked out/.test(teamsEl.innerHTML)) throw new Error('no running score: ' + teamsEl.innerHTML);
+  if (!/\d+ KOs/.test(teamsEl.innerHTML)) throw new Error('no running score: ' + teamsEl.innerHTML);
   if (!sawDown) throw new Error('never saw a base knocked out');
   console.log('endless ok after ' + k2 + ' frames');
   console.log('OK');
@@ -159,7 +178,7 @@ if (preset && preset[1] === 'watch') {
   // watch the AI: camera modes, speeds, hold, then let the match run to its end at 8x
   var bar = document.getElementById('watchBar'), hudEl = document.getElementById('hud');
   var want = function (ok, what) { if (!ok) throw new Error(what + ' | bar: ' + bar.innerHTML); };
-  want(/speed/.test(document.getElementById('keyBar').innerHTML), 'the key bar should show the watch keys');
+  want(/next team/.test(document.getElementById('keyBar').innerHTML), 'the key bar should show the watch keys');
   want(document.getElementById('startText').textContent === 'Watch', 'start button should say Watch');
   document.getElementById('startBtn').fire('click');
   frames(30);
@@ -222,7 +241,9 @@ console.log('build list ok');
 function expect(ok, what) { if (!ok) throw new Error(what); }
 // the shortcut bar is always on screen (K hides and shows it), and F stabs
 var keyBar = document.getElementById('keyBar');
-expect(!hidden('keyBar') && /knife/.test(keyBar.innerHTML) && /build/.test(keyBar.innerHTML), 'the key bar should list the main keys: ' + keyBar.innerHTML);
+expect(!hidden('keyBar') && /build list/.test(keyBar.innerHTML) && /help/.test(keyBar.innerHTML) && !/knife/.test(keyBar.innerHTML), 'the simple key bar should list only the main keys: ' + keyBar.innerHTML);
+expect(document.getElementById('hud').classList.contains('simple'), 'the screen should start simple');
+expect(!/class="strip"/.test(padCard.innerHTML) && /Squad of \d+|Waiting|gone/.test(document.getElementById('unitCard').innerHTML), 'simple pad card has no recipe strip, unit card shows the squad: ' + padCard.innerHTML);
 key('f', true); key('f', false); frames(5);
 key('k', true); key('k', false);
 expect(hidden('keyBar') && store['crateclash.keybar'] === 'hidden', 'K should hide the key bar');

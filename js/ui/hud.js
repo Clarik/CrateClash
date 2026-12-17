@@ -12,6 +12,7 @@
     this.bossEl = $('bossBar');
     this.weatherEl = $('weatherBar');
     this.raid = false;
+    this.detailed = false;   // the simple screen unless the setup asks for every panel
     this.onSpeed = onSpeed;
     this.watching = false;
     this.teamsEl = $('teams');
@@ -38,13 +39,23 @@
     });
   }
 
-  /** Watching the AI: no unit, pad or orders panels; a bar with the camera and speed instead. */
+  /**
+   * Simple screen (the default): team names with base health, your unit, your pad and build list, a short
+   * key bar, a smaller map and only the messages about you. Detailed: every panel, as before.
+   */
+  Hud.prototype.setDetail = function (on) {
+    this.detailed = !!on;
+    this.hudEl.classList.toggle('simple', !this.detailed);
+    this.keyBarFor = null;
+    this.watchKey = null;
+  };
+
   /** The one-line shortcut bar along the bottom (K hides it). */
   Hud.prototype.drawKeyBar = function () {
-    var key = this.watching ? 'watch' : 'play';
+    var key = (this.watching ? 'watch' : 'play') + (this.detailed ? '+' : '');
     if (this.keyBarFor === key || !this.keyBarEl) return;
     this.keyBarFor = key;
-    this.keyBarEl.innerHTML = CC.keyBar(this.watching).map(function (k) {
+    this.keyBarEl.innerHTML = CC.keyBar(this.watching, this.detailed).map(function (k) {
       return '<span class="kb"><span class="key">' + esc(k[0]) + '</span>' + esc(k[1]) + '</span>';
     }).join('');
   };
@@ -124,7 +135,7 @@
       return '<button data-speed="' + i + '" class="' + (!spec.held && spec.speedIdx === i ? 'on' : '') + '"><span class="key">' + (i + 1) + '</span> ' + v + 'x</button>';
     }).join('') + '<button data-speed="hold" class="' + (spec.held ? 'on' : '') + '"><span class="key">Space</span> ' + (spec.held ? 'Carry on' : 'Hold') + '</button>';
     this.watchEl.innerHTML = '<div>Watching · ' + esc(spec.label(world)) + (world.overtime ? ' · <b class="warn">Overtime</b>' : '') +
-      ' <span class="dim">(Tab next team, F action, WASD free)</span></div><div class="speeds">' + btns + '</div>';
+      (this.detailed ? ' <span class="dim">(Tab next team, F action, WASD free)</span>' : '') + '</div><div class="speeds">' + btns + '</div>';
     Array.prototype.forEach.call(this.watchEl.querySelectorAll('button') || [], function (b) {
       b.addEventListener('click', function (e) { e.currentTarget.blur(); if (self.onSpeed) self.onSpeed(b.getAttribute('data-speed')); });
     });
@@ -143,9 +154,11 @@
     this.noticeT = 1.6;
   };
 
-  Hud.prototype.log = function (html) {
-    this.feed.push({ html: html, t: 7 });
-    if (this.feed.length > 6) this.feed.shift();
+  /** A line in the message list. Minor lines (what other teams are up to) only show on the detailed screen or when watching. */
+  Hud.prototype.log = function (html, minor) {
+    if (minor && !this.detailed && !this.watching) return;
+    this.feed.push({ html: html, t: this.detailed || this.watching ? 7 : 5 });
+    if (this.feed.length > (this.detailed || this.watching ? 6 : 3)) this.feed.shift();
     this.renderFeed();
   };
 
@@ -164,26 +177,26 @@
       switch (e.type) {
         case 'notice': this.notice(e.text); break;
         case 'built':
-          this.log(teamTag(t) + ' built a ' + esc(e.name));
+          this.log(teamTag(t) + ' built a ' + esc(e.name), true);
           if (e.team === 0) this.notice('Built: ' + e.name);
           break;
         case 'baseBackup':
-          this.log(teamTag(t) + "'s base is down to " + e.left + '% and called ' + e.units.length + ' backup trooper' + (e.units.length === 1 ? '' : 's'));
+          this.log(teamTag(t) + "'s base is down to " + e.left + '% and called ' + e.units.length + ' backup trooper' + (e.units.length === 1 ? '' : 's'), true);
           if (e.team === 0 && !this.watching) this.notice(world.endless ? 'Backup is here' : 'Backup is here: your base is down to ' + e.left + '%');
           break;
-        case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teamOf(e.target))); break;
+        case 'attackStart': this.log(teamTag(t) + ' is attacking ' + teamTag(world.teamOf(e.target)), e.target !== 0); break;
         case 'bossArrive': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' has arrived!</b>'); this.notice('The ' + CC.BOSS.name + ' is here!'); break;
         case 'bossPhase':
           this.log('<b class="warn">' + esc(CC.BOSS.name) + (e.phase === 2 ? ' is firing rockets and calling drones' : ' is angry: faster, and more drones') + '</b>');
           this.notice('Boss phase ' + e.phase);
           break;
         case 'bossEnrage': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' is enraged!</b>'); this.notice('Boss enraged!'); break;
-        case 'bossDrones': this.log(esc(CC.BOSS.name) + ' called ' + e.count + ' scrap drone' + (e.count > 1 ? 's' : '')); break;
+        case 'bossDrones': this.log(esc(CC.BOSS.name) + ' called ' + e.count + ' scrap drone' + (e.count > 1 ? 's' : ''), true); break;
         case 'bossTarget': this.log(esc(CC.BOSS.name) + ' turns on ' + teamTag(world.teams[e.team]) + (e.team === 0 && !this.watching ? ': <b class="warn">your base!</b>' : '')); break;
         case 'bossDown': this.log('<b class="good">The ' + esc(CC.BOSS.name) + ' is down!</b>'); break;
         case 'friendlyFire':
           if (this.watching || e.team === 0 || e.victim === 0) {
-            this.log(teamTag(t) + ' hit ' + (e.victim === 0 && !this.watching ? 'your squad' : teamTag(world.teams[e.victim])) + ' by mistake');
+            this.log(teamTag(t) + ' hit ' + (e.victim === 0 && !this.watching ? 'your squad' : teamTag(world.teams[e.victim])) + ' by mistake', true);
           }
           break;
         case 'allyKill':
@@ -196,7 +209,7 @@
           } else this.log(teamTag(t) + ' base destroyed!');
           break;
         case 'hqOnline':
-          this.log(teamTag(t) + ' base is back up');
+          this.log(teamTag(t) + ' base is back up', true);
           if (e.team === 0 && !this.watching) this.notice('Your base is back up');
           break;
         case 'eliminated':
@@ -207,7 +220,7 @@
             }
           } else this.log(teamTag(t) + ' is out of the game');
           break;
-        case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base'); break;
+        case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base', true); break;
         case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
         case 'queue':
@@ -222,17 +235,17 @@
           if (e.team === 0) {
             var gun = CC.WEAPONS[e.weapon];
             if (world.playerUnitId === e.unit) this.notice('Armory crate: ' + gun.name + ' (' + gun.ammo + (gun.melee ? ' swings' : ' shots') + ')');
-            else this.log('Your squad found a ' + esc(gun.name));
+            else this.log('Your squad found a ' + esc(gun.name), true);
           }
           break;
-        case 'repaired': this.log(teamTag(t) + ' used a repair kit' + (e.team === 0 ? ': base fixed, ' + e.healed + ' units patched up' : '')); break;
-        case 'retreatWave': this.log(teamTag(t) + ' fell back from its attack'); break;
+        case 'repaired': this.log(teamTag(t) + ' used a repair kit' + (e.team === 0 ? ': base fixed, ' + e.healed + ' units patched up' : ''), e.team !== 0); break;
+        case 'retreatWave': this.log(teamTag(t) + ' fell back from its attack', true); break;
         case 'adapt': {
           var moods = { press: 'is pressing its lead', 'dig in': 'is digging in to save its base', rebuild: 'is rebuilding its army', steady: 'has steadied' };
-          if (this.watching || e.team !== 0) this.log(teamTag(t) + ' ' + (moods[e.mood] || 'changes its plan'));
+          if (this.watching || e.team !== 0) this.log(teamTag(t) + ' ' + (moods[e.mood] || 'changes its plan'), true);
           break;
         }
-        case 'strategy': this.log(teamTag(t) + ' switches plan to <b>' + esc(CC.AI_STYLES[e.strategy].name) + '</b>'); break;
+        case 'strategy': this.log(teamTag(t) + ' switches plan to <b>' + esc(CC.AI_STYLES[e.strategy].name) + '</b>', true); break;
         case 'disasterWarn': {
           var dn = CC.DISASTER.names[e.kind];
           this.log('<b class="warn">' + esc(dn) + ' coming!</b> ' + esc(CC.DISASTER_HINTS[e.kind]));
@@ -240,7 +253,7 @@
           break;
         }
         case 'disasterStart': this.notice(CC.DISASTER.names[e.kind] + '!'); break;
-        case 'disasterEnd': this.log(esc(CC.DISASTER_ENDS[e.kind])); break;
+        case 'disasterEnd': this.log(esc(CC.DISASTER_ENDS[e.kind]), true); break;
         case 'crateTopple': if (e.team === 0 && !this.watching) this.log('<b class="warn">The quake knocked a crate off your pad</b>'); break;
         case 'crateShaken': if (e.unit === world.playerUnitId) this.notice('The quake shook your crate loose!'); break;
         case 'overtime': this.log('<b class="warn">Overtime: every base starts to crumble</b>'); this.notice('Overtime!'); break;
@@ -274,6 +287,7 @@
 
   Hud.prototype.drawTeams = function (world) {
     var raid = world.raid, endless = world.endless;
+    if (!this.detailed) { this.teamsEl.innerHTML = world.teams.map(function (t) { return simpleTeam(world, t); }).join(''); return; }
     this.teamsEl.innerHTML = world.teams.map(function (t) {
       if (endless) {
         // Endless War: a running score instead of a race to the last base
@@ -298,12 +312,33 @@
     }).join('');
   };
 
+  /** One team on the simple screen: name, one short fact and its base health. */
+  function simpleTeam(world, t) {
+    var units = world.teamUnits(t.id, true).length, right;
+    if (world.endless) right = t.hq.hp <= 0 ? 'back in ' + Math.ceil(t.downT) + ' s' : (t.shieldT > 0 ? 'shielded' : t.stats.kills + ' KOs');
+    else if (world.raid) right = t.alive ? Math.round(t.stats.bossDmg) + ' boss dmg' : (units ? 'base down' : 'out');
+    else right = t.alive ? units + ' units' : 'out';
+    var frac = t.alive ? Math.max(0, t.hq.hp / t.hq.maxHp) : 0;
+    return '<div class="team' + (t.alive || (world.raid && units) ? '' : ' out') + '">' +
+      '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
+      '<span class="right">' + right + '</span></div>' +
+      '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
+  }
+
   Hud.prototype.drawUnit = function (world) {
     var u = world.playerUnit();
     if (!u) { this.unitEl.innerHTML = '<div class="dim">' + (world.raid && !world.teams[0].alive ? 'Your squad is gone. Watching the raid.' : 'Waiting for backup...') + '</div>'; return; }
     var w = CC.WEAPONS[u.weapon];
     var frac = u.hp / u.maxHp;
     var mates = world.teamUnits(0, true).length;
+    if (!this.detailed) {
+      // the simple card: what you are, your health, your gun, and what your squad is doing
+      this.unitEl.innerHTML =
+        '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + '<span class="right dim">' + esc(w.name) + (w.ammo ? ' · ' + u.ammo : '') + '</span></div>' +
+        '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
+        '<div class="dim">Squad of ' + mates + ': ' + esc(CC.ORDER_NAMES[world.teams[0].squadOrder] || '') + '</div>';
+      return;
+    }
     this.unitEl.innerHTML =
       '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + '<span class="right dim">' + mates + ' in squad</span></div>' +
       '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
@@ -320,7 +355,9 @@
     var u = world.playerUnit();
     var onPad = u && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;
     var recipe = CC.RECIPES[n];
-    var head = n === 0 ? 'Your pad is empty. Bring crates.' :
+    var simple = !this.detailed;
+    var head = simple ? (n === 0 ? 'Pad empty: bring crates' : 'Pad: ' + n + ' → ' + esc(recipe.name) + (onPad ? ' <span class="key">B</span> build' : '')) :
+      n === 0 ? 'Your pad is empty. Bring crates.' :
       'Your pad: ' + n + ' crate' + (n > 1 ? 's' : '') + ' → ' + esc(recipe.name) +
       (onPad ? ' <span class="key">B</span> build now' : ' (stand on it, press B)');
     var strip = '';
@@ -332,11 +369,12 @@
     var list = q.length ? q.map(function (k, i) {
       var why = i === 0 ? world.buildBlocked(team, k) : null;
       return '<span class="qi' + (i === 0 ? ' next' : '') + (why ? ' wait' : '') + '"' + (why ? ' title="' + esc(why) + '"' : '') + '><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
-    }).join('') + ' <span class="qhint"><span class="key">~</span> remove first</span>' :
-      '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">6</span> to add (a full pad gets built anyway)</span>';
+    }).join('') + (simple ? '' : ' <span class="qhint"><span class="key">~</span> remove first</span>') :
+      (simple ? '<span class="qhint">empty (<span class="key">1</span>-<span class="key">6</span> to add)</span>' :
+        '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">6</span> to add (a full pad gets built anyway)</span>');
     var first = q.length ? world.buildBlocked(team, q[0]) : null;
     if (first) list += ' <span class="qhint warn">' + esc(first) + '</span>';
-    this.padEl.innerHTML = '<div>' + head + '</div><div class="strip">' + strip + '</div><div class="queue">Build list: ' + list + '</div>';
+    this.padEl.innerHTML = '<div>' + head + '</div>' + (simple ? '' : '<div class="strip">' + strip + '</div>') + '<div class="queue">Build list: ' + list + '</div>';
   };
 
   Hud.prototype.drawOrders = function (world) {

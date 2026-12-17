@@ -3,11 +3,17 @@
   'use strict';
   var CC = root.CC || (root.CC = {});
 
-  /** The most-used keys, short enough for one line. Each entry is [keys, what they do]. */
-  CC.keyBar = function (watching) {
+  /**
+   * The keys along the bottom, short enough for one line. Each entry is [keys, what they do].
+   * The simple screen shows only the few keys you need all the time: the tip line above it names
+   * the rest (F to stab, E to pick up) the moment they matter, and H lists everything.
+   */
+  CC.keyBar = function (watching, detailed) {
     if (watching) {
+      if (!detailed) return [['Tab', 'next team'], ['F', 'follow action'], ['WASD', 'camera'], ['H', 'help']];
       return [['1-4', 'speed'], ['Space', 'hold'], ['Tab', 'next team'], ['F', 'follow action'], ['WASD', 'camera'], ['H', 'help'], ['K', 'hide bar']];
     }
+    if (!detailed) return [['WASD', 'move'], ['Click', 'shoot'], ['E', 'carry'], ['B', 'build'], ['1-6', 'build list'], ['H', 'help']];
     return [['WASD', 'move'], ['Click', 'shoot'], ['F', 'knife'], ['E', 'carry'], ['B', 'build'], ['1-6 ~', 'build list'], ['⇧1-4', 'orders'], ['Tab', 'switch'], ['H', 'help']];
   };
 

@@ -58,3 +58,16 @@ test('one AI team: the lone rival waits longer before its first attack', () => {
   const earliest = CC.DIFFICULTY.normal.firstAttack * CC.AGGRO.firstAttack;
   assert.ok(duel >= earliest * 1.8 && duel < 400, 'first attack at ' + duel);
 });
+
+test('setup: the screen starts simple, Detailed is kept, and folded options say what was changed', () => {
+  require('../js/ui/setup-screen.js');
+  assert.strictEqual(CC.normalizeSetup({}).hud, 'simple');
+  assert.strictEqual(CC.normalizeSetup({ hud: 'detailed' }).hud, 'detailed');
+  assert.strictEqual(CC.normalizeSetup({ hud: 'huge' }).hud, 'simple');
+  assert.deepStrictEqual(CC.setupChanges(CC.defaultSetup()), [], 'nothing to say about the defaults');
+  const s = CC.defaultSetup();
+  s.difficulty = 'hard'; s.disasters = true; s.hud = 'detailed'; s.teams[0].name = 'Crew'; s.teams[2].strategy = CC.STRATEGY_KEYS[0];
+  assert.deepStrictEqual(CC.setupChanges(s), ['AI hard', 'Disasters on', 'Detailed screen', 'Your names and colours', 'Set AI plans']);
+  s.game = 'raid';
+  assert.strictEqual(CC.setupChanges(s)[0], 'Boss hard');
+});

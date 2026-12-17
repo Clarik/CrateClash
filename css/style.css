@@ -120,3 +120,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #weatherBar { position: absolute; left: 50%; transform: translateX(-50%); top: 12px; max-width: min(620px, 60vw); text-align: center; font-size: 13px; }
 #weatherBar.low { top: 74px; }
 #weatherBar.hidden { display: none; }
+
+/* the simple screen (default): fewer panels, a smaller map, no order buttons (Shift+1-4 still work) */
+#hud.simple #orders { display: none; }
+#hud.simple #teams { width: 210px; }
+#hud.simple #teams .team { margin: 1px 0 4px; }
+#hud.simple #minimap { width: 130px; height: 130px; }
+#hud.simple #hintsBtn { top: 150px; }
+#hud.simple #hints { top: 188px; max-height: calc(100vh - 210px); }
+#hud.simple #feed { top: auto; bottom: 120px; }
+#hud.simple #unitCard { width: 200px; }
+.moreRow { margin-top: 10px; }
+.more { margin-top: 4px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); }
+.more.hidden { display: none; }

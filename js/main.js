@@ -45,6 +45,7 @@
     renderer.build(world);
     hud.reset();
     hud.setWatching(watching);
+    hud.setDetail(setup.hud === 'detailed');
     hud.setRaid(world.raid);
     var keepSpeed = spec.speedIdx;
     spec.reset();

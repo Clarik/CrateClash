@@ -32,6 +32,7 @@
       aiTeams: 2,            // AI opponents, 1 to 3
       difficulty: 'normal',
       disasters: false,      // random rain, fog, lightning and earthquakes
+      hud: 'simple',         // 'simple' (just what you need) or 'detailed' (every panel)
       teams: [
         { name: '', color: 'blue', strategy: 'random' },
         { name: '', color: 'red', strategy: 'random' },
@@ -62,6 +63,7 @@
       aiTeams: s.aiTeams === 1 || s.aiTeams === 2 || s.aiTeams === 3 ? s.aiTeams : 2,
       difficulty: CC.DIFFICULTY && CC.DIFFICULTY[s.difficulty] ? s.difficulty : 'normal',
       disasters: s.disasters === true,
+      hud: s.hud === 'detailed' ? 'detailed' : 'simple',
       teams: []
     };
     var used = {};

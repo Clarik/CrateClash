@@ -9,12 +9,18 @@ function bare(extra) {
 }
 
 test('key bar: the most-used keys on one short line, for playing and for watching', () => {
-  const play = CC.keyBar(false).map(k => k[0]);
+  const play = CC.keyBar(false, true).map(k => k[0]);
   for (const k of ['WASD', 'Click', 'F', 'E', 'B', 'Tab', '1-6 ~', '⇧1-4', 'H']) assert.ok(play.includes(k), 'play bar has ' + k);
-  const watch = CC.keyBar(true).map(k => k[0]);
+  const watch = CC.keyBar(true, true).map(k => k[0]);
   for (const k of ['1-4', 'Space', 'F', 'H', 'K']) assert.ok(watch.includes(k), 'watch bar has ' + k);
-  const len = CC.keyBar(false).reduce((n, k) => n + k[0].length + k[1].length + 3, 0);
-  assert.ok(len < 110, 'short enough for one line (' + len + ' characters)');
+  const len = bar => bar.reduce((n, k) => n + k[0].length + k[1].length + 3, 0);
+  assert.ok(len(CC.keyBar(false, true)) < 110, 'short enough for one line (' + len(CC.keyBar(false, true)) + ' characters)');
+  // the simple screen: only the keys you need all the time, much shorter, and H still opens the full list
+  const simple = CC.keyBar(false).map(k => k[0]);
+  assert.deepStrictEqual(simple, ['WASD', 'Click', 'E', 'B', '1-6', 'H']);
+  assert.ok(len(CC.keyBar(false)) < 70, 'simple bar is short (' + len(CC.keyBar(false)) + ' characters)');
+  const simpleWatch = CC.keyBar(true).map(k => k[0]);
+  assert.ok(simpleWatch.includes('Tab') && simpleWatch.includes('H') && !simpleWatch.includes('1-4'), 'speeds are on the watch bar buttons, not repeated');
 });
 
 test('tip: tells you the key for what you can do right now', () => {

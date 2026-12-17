@@ -6,7 +6,9 @@ A small 3D squad battle game that runs in your browser from local files. You lea
 
 Double-click `index.html`. No install, no server and no internet connection are needed (Three.js is included in `js/vendor`).
 
-A one-line **shortcut bar** along the bottom of the screen lists the main keys, and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar.
+The game screen starts **simple**: each team's name and base health at the top left, a small map at the top right, your unit (health, gun, squad order) at the bottom left, and your pad and build list at the bottom. Only messages about you show. Pick **Screen: Detailed** under More options to bring back team plans and scores, the order buttons, the crate recipe strip, the bigger map and every message.
+
+A one-line **shortcut bar** along the bottom of the screen lists the main keys (on the simple screen just move, shoot, carry, build, build list and help), and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar.
 
 | Key | Action |
 | --- | --- |
@@ -29,18 +31,24 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys, 
 
 ## Before a match
 
-The title screen sets up the match, and the game remembers your choices:
+The title screen sets up the match, and the game remembers your choices. Up front you pick play or watch, the game, how many rivals and the map. Everything else sits under **More options** with sensible defaults, and while it is folded a short line beside it lists anything you changed (for example "AI hard · Disasters on").
 
-- **Team names and colours:** type a name for each team and click a colour. Eight colours are on offer and no two teams can share one; picking a colour another team wears swaps the two. An empty name uses the colour's name.
+Up front:
+
 - **Play or watch:** play your team, or pick **Watch the AI** and every team is run by the AI (see below).
 - **Game:** **Versus** (every team for itself), **Boss Raid** (every team against one giant boss, see below) or **Endless War** (no winner and no end, see below).
 - **Rivals:** one AI team for a duel, two for a three-way fight or three for a four-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it. With four teams crates come a little faster.
-- **Plan for each AI team:** click the button at the end of an AI team's row to pick its plan, or leave it on Random plan for a different one each match (plans are listed under The AI teams).
-- **Map:** one of four environments, or Random for a different one each match.
-- **Disasters:** On or Off (Off by default), at the end of the map row. See Disasters below.
-- **AI:** Easy, Normal or Hard (in Boss Raid this row reads **Boss** and sets how tough the boss is instead). Hard aims better, thinks faster, attacks sooner and steals more; Easy shoots the nearest enemy and attacks late.
+- **Map:** one of four arenas, or Random for a different one each match (see Environments).
 
-**Reset setup to defaults** (asks first) puts names, colours, rivals, plans, map and difficulty back to the start.
+Under More options:
+
+- **Team names and colours:** type a name for each team and click a colour. Eight colours are on offer and no two teams can share one; picking a colour another team wears swaps the two. An empty name uses the colour's name.
+- **Plan for each AI team:** click the button at the end of an AI team's row to pick its plan, or leave it on Random plan for a different one each match (plans are listed under The AI teams).
+- **Disasters:** On or Off (Off by default). See Disasters below.
+- **AI:** Easy, Normal or Hard (in Boss Raid this row reads **Boss** and sets how tough the boss is instead). Hard aims better, thinks faster, attacks sooner and steals more; Easy shoots the nearest enemy and attacks late.
+- **Screen:** Simple (default) or Detailed, as described under Play.
+
+**Reset setup to defaults** (asks first, inside More options) puts everything back to the start.
 
 ## Environments
 
@@ -53,7 +61,7 @@ The title screen sets up the match, and the game remembers your choices:
 
 ## Watching the AI
 
-Pick **Watch the AI** on the title screen and press Watch. Every team is AI-run, the scoreboard at the top left shows each team's plan, its current mood and its knockouts, and the feed reports when a team changes its mood or its plan.
+Pick **Watch the AI** on the title screen and press Watch. Every team is AI-run, the scoreboard at the top left shows each team's base health and units (pick Screen: Detailed for each team's plan, mood and knockouts), and the feed reports what every team does.
 
 | Key | Action |
 | --- | --- |
@@ -69,7 +77,7 @@ After 10 minutes a watched match goes into overtime: every base loses a little h
 
 ## Disasters
 
-Turn **Disasters** on in the setup screen and random weather and earthquakes hit the battle. They work in Versus, Boss Raid and when you watch the AI.
+Turn **Disasters** on under More options on the setup screen and random weather and earthquakes hit the battle. They work in Versus, Boss Raid and when you watch the AI.
 
 - **Timing:** the first one comes 50 to 80 seconds in, then one every 55 to 85 seconds after the last ends. A bar at the top of the screen warns you 5 seconds ahead ("Earthquake in 4 s"), then shows what is happening and how long is left. Each one lasts 20 to 30 seconds, and the same kind never comes twice in a row.
 - **Rainstorm:** everyone walks at about four fifths of their speed, shots spread wider and units and base guns can only see 13 units away.
