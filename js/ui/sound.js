@@ -87,6 +87,9 @@
         case 'stack': if (e.by === 0) this.tone(660, 0.1, 'triangle', 0.2, 1.3); break;
         case 'built': if (e.team === 0) { this.tone(523, 0.12, 'triangle', 0.25); var s = this; setTimeout(function () { s.tone(784, 0.18, 'triangle', 0.25); }, 110); } break;
         case 'hqDestroyed': this.noise(1.2, 0.7, 400); break;
+        case 'bolt': if (this.gate('bolt', 0.2)) this.noise(0.9, 0.55, 1800); break;
+        case 'quakeTick': if (this.gate('quake', 0.5)) this.noise(0.8, 0.35, 120); break;
+        case 'disasterWarn': this.tone(330, 0.25, 'square', 0.12); break;
         case 'armory': if (e.team === 0) this.tone(440, 0.25, 'triangle', 0.22, 2); break;
         case 'melee':
           if (!near) break;

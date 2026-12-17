@@ -117,3 +117,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .bar.boss { height: 10px; position: relative; }
 .bar.boss > div { background: linear-gradient(90deg, #ff5a2c, #ffb347); }
 .bar.boss > i { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,0.55); }
+#weatherBar { position: absolute; left: 50%; transform: translateX(-50%); top: 12px; max-width: min(620px, 60vw); text-align: center; font-size: 13px; }
+#weatherBar.low { top: 74px; }
+#weatherBar.hidden { display: none; }

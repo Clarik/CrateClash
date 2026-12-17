@@ -37,8 +37,15 @@
     scene.background = new THREE.Color(sky);
     scene.fog = new THREE.Fog(sky, (look.fog || [80])[0], (look.fog || [80, 170])[1]);
 
-    scene.add(new THREE.HemisphereLight((look.hemi || [0xeaf6ff])[0], (look.hemi || [0, 0x5e7d45])[1], 1.15));
+    var hemi = new THREE.HemisphereLight((look.hemi || [0xeaf6ff])[0], (look.hemi || [0, 0x5e7d45])[1], 1.15);
+    scene.add(hemi);
     var sun = new THREE.DirectionalLight(look.sun || 0xfff4e0, 1.9);
+    // weather (disasters) darkens the light, thickens the fog and greys the sky; this is the clear look to return to
+    this.clear = { sky: new THREE.Color(sky), near: scene.fog.near, far: scene.fog.far, hemi: 1.15, sun: 1.9 };
+    this.hemi = hemi; this.sun = sun;
+    this.weatherMix = { rain: 0, fog: 0, lightning: 0 };
+    this.flash = 0;
+    this.rain = null;
     sun.position.set(22, 45, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -316,6 +323,7 @@
     } else this.reticle.visible = false;
 
     this.updateFx(dt);
+    this.updateWeather(world, dt, player);
     this.updateCamera(world, dt, player);
     this.gl.render(this.scene, this.camera);
   };
@@ -401,6 +409,7 @@
       if (t >= 1) {
         this.scene.remove(f.obj);
         if (f.obj.material) f.obj.material.dispose();
+        if (f.obj.userData && f.obj.userData.ownGeo) f.obj.geometry.dispose();
         continue;
       }
       f.update(f.obj, t, dt);
@@ -428,9 +437,9 @@
     this.addFx(ring, 0.5, function (o, t) { o.scale.setScalar(0.2 + t * r); o.material.opacity = 0.7 * (1 - t); });
   };
 
-  /** A red circle on the ground that fills in while the boss winds up a stomp. */
-  Renderer.prototype.spawnWarning = function (x, z, r, life) {
-    var disc = new THREE.Mesh(this.fxGeo.disc, new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.25, depthWrite: false }));
+  /** A red circle on the ground that fills in while the boss winds up a stomp (yellow for lightning). */
+  Renderer.prototype.spawnWarning = function (x, z, r, life, color) {
+    var disc = new THREE.Mesh(this.fxGeo.disc, new THREE.MeshBasicMaterial({ color: color || 0xff3b2f, transparent: true, opacity: 0.25, depthWrite: false }));
     disc.position.set(x, CC.heightAt(x, z) + 0.1, z);
     disc.scale.setScalar(r);
     this.addFx(disc, life, function (o, t) { o.material.opacity = 0.25 + 0.45 * t; });
@@ -443,6 +452,72 @@
     fan.rotation.y = facing;
     fan.scale.setScalar(r);
     this.addFx(fan, 0.22, function (o, t) { o.material.opacity = 0.55 * (1 - t); });
+  };
+
+  /** A lightning bolt from the sky down to (x, z), with a flash over the whole field. */
+  Renderer.prototype.spawnBolt = function (x, z, r) {
+    var y0 = CC.heightAt(x, z);
+    var pts = [], top = 34, steps = 9;
+    for (var i = 0; i <= steps; i++) {
+      var k = i / steps;
+      var j = i === 0 || i === steps ? 0 : 1.4 * (1 - k * 0.5);
+      pts.push(new THREE.Vector3(x + (Math.random() - 0.5) * j, y0 + top * (1 - k), z + (Math.random() - 0.5) * j));
+    }
+    var line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xfff9c4, transparent: true, opacity: 1 }));
+    line.userData.ownGeo = true;
+    this.addFx(line, 0.35, function (o, t) { o.material.opacity = 1 - t; });
+    this.spawnRing(x, z, 0xfff3a0, r * 1.2);
+    this.spawnExplosion(x, z, r * 0.6);
+    this.flash = 1;
+  };
+
+  /** Falling rain around the camera's focus. */
+  Renderer.prototype.makeRain = function () {
+    var n = 900, pos = new Float32Array(n * 6);
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    var mat = new THREE.LineBasicMaterial({ color: 0xbcd3e6, transparent: true, opacity: 0, depthWrite: false });
+    var lines = new THREE.LineSegments(geo, mat);
+    lines.frustumCulled = false;
+    var drops = [];
+    for (var i = 0; i < n; i++) drops.push({ x: (Math.random() - 0.5) * 60, y: Math.random() * 30, z: (Math.random() - 0.5) * 60 });
+    this.scene.add(lines);
+    return { lines: lines, drops: drops, pos: pos };
+  };
+
+  /** Blend the sky, fog, light and rain toward whatever disaster is under way. */
+  Renderer.prototype.updateWeather = function (world, dt, player) {
+    var kind = world.disaster && world.disaster.active ? world.disaster.active.kind : null;
+    var m = this.weatherMix, k = Math.min(1, dt * 0.8);
+    ['rain', 'fog', 'lightning'].forEach(function (w) { m[w] += ((kind === w ? 1 : 0) - m[w]) * k; });
+    var storm = Math.max(m.rain, m.lightning);
+    var c = this.clear, f = this.scene.fog;
+    // fog closes in to a few units; rain and storms a little
+    f.near = c.near * (1 - 0.9 * m.fog) * (1 - 0.45 * storm);
+    f.far = c.far * (1 - 0.8 * m.fog) * (1 - 0.4 * storm);
+    var grey = new THREE.Color(0x9aa3ad), dark = new THREE.Color(0x4a5260);
+    var col = c.sky.clone().lerp(grey, m.fog * 0.85).lerp(dark, storm * 0.7);
+    this.flash = Math.max(0, this.flash - dt * 3);
+    if (this.flash > 0) col.lerp(new THREE.Color(0xf4f7ff), this.flash * 0.6);
+    this.scene.background.copy(col);
+    f.color.copy(col);
+    this.hemi.intensity = c.hemi * (1 - 0.35 * storm) + this.flash * 1.2;
+    this.sun.intensity = c.sun * (1 - 0.6 * storm - 0.3 * m.fog);
+    // rain: streaks falling around the camera's focus
+    if (m.rain > 0.02 && !this.rain) this.rain = this.makeRain();
+    if (this.rain) {
+      var r = this.rain, fx = this.camLook ? this.camLook.x : 0, fz = this.camLook ? this.camLook.z : 0;
+      r.lines.material.opacity = 0.55 * m.rain;
+      for (var i = 0; i < r.drops.length; i++) {
+        var d = r.drops[i];
+        d.y -= dt * 26;
+        if (d.y < 0) { d.y += 30; d.x = (Math.random() - 0.5) * 60; d.z = (Math.random() - 0.5) * 60; }
+        var x = fx + d.x, z = fz + d.z, y = d.y + (CC.heightAt(x, z) || 0);
+        r.pos.set([x, y, z, x + 0.12, y + 0.9, z + 0.05], i * 6);
+      }
+      r.lines.geometry.attributes.position.needsUpdate = true;
+      if (m.rain <= 0.02) { this.scene.remove(r.lines); r.lines.geometry.dispose(); r.lines.material.dispose(); this.rain = null; }
+    }
   };
 
   Renderer.prototype.spawnSmoke = function (x, y, z) {
@@ -491,6 +566,11 @@
           break;
         }
         case 'bossWindup': this.spawnWarning(e.x, e.z, e.r, e.t); break;
+        case 'boltWarn': this.spawnWarning(e.x, e.z, e.r, e.t, 0xffe14d); break;
+        case 'bolt': this.spawnBolt(e.x, e.z, e.r); break;
+        case 'quakeTick': this.shake = Math.max(this.shake || 0, 0.55); break;
+        case 'crateSmashed': this.spawnDebris(e.x, e.z, 0xb7894a, 8); break;
+        case 'crateTopple': this.spawnRing(e.x, e.z, 0xcbb98a, 1.6); break;
         case 'bossStomp': this.spawnRing(e.x, e.z, 0xff7a3d, e.r * 1.1); this.spawnRing(e.x, e.z, 0x3a2e22, e.r); this.shake = 0.5; break;
         case 'hqDestroyed': this.spawnExplosion(e.x, e.z, 6); this.spawnDebris(e.x, e.z, world.teams[e.team].color, 24); break;
         case 'crateLand': this.spawnRing(e.x, e.z, 0xcbb98a, 1.6); break;

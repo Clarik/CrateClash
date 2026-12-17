@@ -10,6 +10,7 @@
     this.hudEl = $('hud');
     this.watchEl = $('watchBar');
     this.bossEl = $('bossBar');
+    this.weatherEl = $('weatherBar');
     this.raid = false;
     this.onSpeed = onSpeed;
     this.watching = false;
@@ -98,6 +99,22 @@
     this.bossEl.innerHTML = html;
   };
 
+  /** The disaster under way (or coming), with the seconds left, at the top of the screen. */
+  Hud.prototype.drawWeather = function (world) {
+    if (!this.weatherEl) return;
+    var d = world.disaster, html = '';
+    if (d && d.active) {
+      html = '<b>' + esc(CC.DISASTER.names[d.active.kind]) + '</b> <span class="dim">' + Math.max(0, Math.ceil(d.active.until - world.time)) + ' s · ' + esc(CC.DISASTER_HINTS[d.active.kind]) + '</span>';
+    } else if (d && d.warned && d.next) {
+      html = '<b class="warn">' + esc(CC.DISASTER.names[d.next.kind]) + ' in ' + Math.max(0, Math.ceil(d.next.at - world.time)) + ' s</b>';
+    }
+    if (html === this.weatherKey) return;
+    this.weatherKey = html;
+    this.weatherEl.innerHTML = html;
+    this.weatherEl.classList.toggle('hidden', !html);
+    this.weatherEl.classList.toggle('low', !!world.raid);
+  };
+
   Hud.prototype.drawWatch = function (world, spec) {
     var keyNow = spec.label(world) + '|' + spec.speed() + '|' + (world.overtime ? 1 : 0);
     if (keyNow === this.watchKey) return;
@@ -114,6 +131,7 @@
   };
 
   Hud.prototype.reset = function () {
+    this.weatherKey = null;
     this.feed = [];
     this.feedEl.innerHTML = '';
     this.noticeEl.classList.remove('show');
@@ -202,6 +220,16 @@
           break;
         }
         case 'strategy': this.log(teamTag(t) + ' switches plan to <b>' + esc(CC.AI_STYLES[e.strategy].name) + '</b>'); break;
+        case 'disasterWarn': {
+          var dn = CC.DISASTER.names[e.kind];
+          this.log('<b class="warn">' + esc(dn) + ' coming!</b> ' + esc(CC.DISASTER_HINTS[e.kind]));
+          this.notice(dn + ' in ' + Math.max(1, Math.round(e.at - world.time)) + ' s!');
+          break;
+        }
+        case 'disasterStart': this.notice(CC.DISASTER.names[e.kind] + '!'); break;
+        case 'disasterEnd': this.log(esc(CC.DISASTER_ENDS[e.kind])); break;
+        case 'crateTopple': if (e.team === 0 && !this.watching) this.log('<b class="warn">The quake knocked a crate off your pad</b>'); break;
+        case 'crateShaken': if (e.unit === world.playerUnitId) this.notice('The quake shook your crate loose!'); break;
         case 'overtime': this.log('<b class="warn">Overtime: every base starts to crumble</b>'); this.notice('Overtime!'); break;
         case 'hqHit':
           if (e.team === 0 && world.time - (this.lastHqWarn || -99) > 8) { this.lastHqWarn = world.time; this.log('<b class="warn">Your base is under attack!</b>'); }
@@ -220,6 +248,7 @@
     this.textT = 0.12;
     this.drawTeams(world);
     this.drawBoss(world);
+    this.drawWeather(world);
     this.drawKeyBar();
     this.drawTip(world);
     if (!this.watching) {

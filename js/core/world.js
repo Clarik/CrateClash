@@ -21,7 +21,8 @@
     this.overtime = false;
     this.raid = !!opts.raid;         // Boss Raid: every team against the Junk Titan, friendly fire on
     this.boss = null;                // the boss unit once it has arrived
-    this.raidResult = null;          // 'win' when the boss falls, 'lose' when the bases do
+    this.raidResult = null;
+    this.disasterOn = !!opts.disasters; // random rain, fog, lightning and earthquakes (CC.Disaster)          // 'win' when the boss falls, 'lose' when the bases do
     this.ff = { hits: 0, dmg: 0, kills: 0 }; // friendly fire between allied teams (Boss Raid)
     this.bossTeam = {
       id: CC.BOSS_TEAM, name: CC.BOSS.name, color: CC.BOSS.color, css: CC.BOSS.css, isPlayer: false, isBoss: true,
@@ -78,6 +79,7 @@
       }
     });
     this.events.length = 0;
+    if (CC.Disaster) CC.Disaster.init(this, this.disasterOn);
     if (CC.AI && !this.noAI) CC.AI.init(this);
   }
 
@@ -226,7 +228,7 @@
 
   World.prototype.moveUnit = function (u, dt) {
     if (u.static) { u.vx = u.vz = 0; return; }
-    var spd = u.speed * (u.carrying ? CC.CARRY_SLOW : 1) * (u.slam ? 0.3 : 1);
+    var spd = u.speed * (u.carrying ? CC.CARRY_SLOW : 1) * (u.slam ? 0.3 : 1) * this.weatherSpeed();
     var dx = 0, dz = 0;
     if (this.isPlayerControlled(u)) {
       dx = this.input.moveX; dz = this.input.moveZ;
@@ -622,10 +624,12 @@
   World.prototype.findTarget = function (u) {
     var w = CC.WEAPONS[u.weapon];
     var best = null, bestS = Infinity;
-    var maxD = Infinity;
+    var sight = this.sight();
+    var maxD = sight;
     // sieging units hit the base they were sent to unless someone is right on top of them
-    var sieging = u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range);
-    if (sieging) maxD = 5;
+    var sieging = u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range) &&
+      CC.pointBoxDist(u.x, u.z, this.teams[u.siege].hq) <= sight;
+    if (sieging) maxD = Math.min(5, sight);
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
       if (!e.alive || !this.hostile(u.team, e.team)) continue;
@@ -642,10 +646,15 @@
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
       if (!this.hostile(u.team, team.id) || !team.alive) continue;
-      if (this.canHit(u, team.hq, w.range)) return team.hq;
+      if (this.canHit(u, team.hq, w.range) && CC.pointBoxDist(u.x, u.z, team.hq) <= sight) return team.hq;
     }
     return null;
   };
+
+  /** Weather (CC.Disaster): how far anyone can pick a target, and how rain slows and scatters. */
+  World.prototype.sight = function () { return this.disaster && CC.Disaster ? CC.Disaster.sight(this) : Infinity; };
+  World.prototype.weatherSpeed = function () { return this.disaster && CC.Disaster ? CC.Disaster.speed(this) : 1; };
+  World.prototype.weatherSpread = function () { return this.disaster && CC.Disaster ? CC.Disaster.spread(this) : 1; };
 
   /**
    * Boss Raid: would a shot from u at (tx, tz) likely hit an ally? Checks allied units near the line
@@ -703,7 +712,7 @@
     if (d < 0.05) return null;
     u.facing = Math.atan2(dx, dz);
     u.aimAt = Math.atan2(dx, dz);
-    var spread = w.spread * this.aimSpread(u) / edge;
+    var spread = w.spread * this.aimSpread(u) * this.weatherSpread() / edge;
     var pellets = w.pellets || 1;
     var p = null;
     for (var k = 0; k < pellets; k++) {
@@ -917,7 +926,7 @@
     if (!team.alive || hq.hp <= 0) return;
     if (hq.cooldown > 0) { hq.cooldown -= dt; return; }
     var w = CC.WEAPONS.hqGun;
-    var best = null, bestD = w.range;
+    var best = null, bestD = Math.min(w.range, this.sight() + 2);
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
       if (!e.alive || !this.hostile(team.id, e.team)) continue;
@@ -927,7 +936,7 @@
     if (!best) { hq.cooldown = 0.25; return; }
     if (this.raid && this.allyInLine({ x: hq.x, z: hq.z, team: team.id, weapon: 'hqGun' }, best.x, best.z)) { hq.cooldown = 0.25; return; }
     var dx = best.x - hq.x, dz = best.z - hq.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
-    var ang = Math.atan2(dx, dz) + (this.rng.next() - 0.5) * 2 * w.spread;
+    var ang = Math.atan2(dx, dz) + (this.rng.next() - 0.5) * 2 * w.spread * this.weatherSpread();
     hq.aim = Math.atan2(dx, dz);
     var sx = hq.x + dx / len * 0.6, sz = hq.z + dz / len * 0.6;
     this.projectiles.push({
@@ -1349,6 +1358,7 @@
     if (this.result) return;
     this.time += dt;
     this.updateCrates(dt);
+    if (this.disaster && CC.Disaster) CC.Disaster.update(this, dt);
     if (CC.AI && !this.noAI) CC.AI.update(this, dt);
     if (this.raid && CC.Boss && !this.noAI) CC.Boss.update(this, dt);
     var i, u;

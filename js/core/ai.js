@@ -717,6 +717,22 @@
     return { x: team.hq.x - team.dir.x * 4 - team.dir.z * side, z: team.hq.z - team.dir.z * 4 + team.dir.x * side };
   }
 
+  /**
+   * A marked lightning bolt this unit stands in and has noticed (it takes the AI a moment to react,
+   * and it reacts the same way for every team), or null.
+   */
+  AI.boltOver = function (world, u) {
+    var d = world.disaster;
+    if (!d || !d.bolts.length) return null;
+    var seen = CC.DISASTER.lightning.warn - AI.BOLT_REACT;
+    for (var i = 0; i < d.bolts.length; i++) {
+      var b = d.bolts[i];
+      if (b.t <= seen && CC.dist(u.x, u.z, b.x, b.z) - u.radius <= b.r + 0.3) return b;
+    }
+    return null;
+  };
+  AI.BOLT_REACT = 0.35;
+
   /** Dodging and falling back come before any role. True when the unit is busy with them. */
   AI.survive = function (world, u) {
     if (u.static) return false;
@@ -740,6 +756,16 @@
         u.dodging = true;
         return true;
       }
+    }
+    // Disasters: step out of a circle where lightning is about to strike
+    var bolt = AI.boltOver(world, u);
+    if (bolt) {
+      var la = Math.atan2(u.x - bolt.x, u.z - bolt.z);
+      if (CC.dist(u.x, u.z, bolt.x, bolt.z) < 0.2) la = u.facing + Math.PI / 2;
+      var lr = bolt.r + u.radius + 1;
+      world.setMove(u, bolt.x + Math.sin(la) * lr, bolt.z + Math.cos(la) * lr, 0.3);
+      u.dodging = true;
+      return true;
     }
     var team = world.teams[u.team];
     var frac = u.hp / u.maxHp;

@@ -24,8 +24,9 @@ var rafQ = [];
 var store = {};
 // 'map:<key>' or 'watch:<key>' starts with a saved setup on that map with three AI teams;
 // 'raid:<key>' and 'raidwatch:<key>' do the same for a Boss Raid, played or watched
-var preset = /^(map|watch|raid|raidwatch):(\w+)$/.exec(process.argv[4] || '');
-if (preset) store['crateclash.setup'] = JSON.stringify({ mode: /watch/.test(preset[1]) ? 'watch' : 'play', game: /raid/.test(preset[1]) ? 'raid' : 'versus', map: preset[2], aiTeams: preset[1] === 'raid' ? 2 : 3 });
+// 'storm:<key>' watches a match with disasters on
+var preset = /^(map|watch|raid|raidwatch|storm):(\w+)$/.exec(process.argv[4] || '');
+if (preset) store['crateclash.setup'] = JSON.stringify({ mode: /watch|storm/.test(preset[1]) ? 'watch' : 'play', game: /raid/.test(preset[1]) ? 'raid' : 'versus', map: preset[2], aiTeams: preset[1] === 'raid' ? 2 : 3, disasters: preset[1] === 'storm' });
 var sandbox = { console: console, document: document, window: win, Math: Math, Date: Date, setTimeout: setTimeout, clearTimeout: clearTimeout, performance: { now: function () { return Date.now(); } },
   localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = String(v); } },
   requestAnimationFrame: function (f) { rafQ.push(f); return rafQ.length; }, navigator: { userAgent: 'node' }, AudioContext: undefined, Float32Array: Float32Array, Uint8Array: Uint8Array, Uint8ClampedArray: Uint8ClampedArray, Uint16Array: Uint16Array, Uint32Array: Uint32Array, Int32Array: Int32Array, Int8Array: Int8Array, Int16Array: Int16Array, Float64Array: Float64Array, ArrayBuffer: ArrayBuffer, DataView: DataView, Map: Map, Set: Set, WeakMap: WeakMap, Symbol: Symbol, Promise: Promise, Error: Error, JSON: JSON };
@@ -74,6 +75,11 @@ if (process.argv[4] === 'setup') {
   if (saved.aiTeams !== 1 || saved.difficulty !== 'hard' || saved.teams[0].name !== 'Crate Crew' ||
       saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river' || saved.teams[1].strategy !== firstPlan) throw new Error('setup not saved: ' + store['crateclash.setup']);
   if (!rows[2].classList.contains('off') || !rows[3].classList.contains('off')) throw new Error('unused team rows should be greyed out');
+  // the Disasters toggle: off by default, on after a click, saved with the setup
+  var disBtn = mapRow.children[mapRow.children.length - 1];
+  if (disBtn.textContent !== 'Off' || JSON.parse(store['crateclash.setup']).disasters) throw new Error('disasters should start off: ' + disBtn.textContent);
+  disBtn.fire('click');
+  if (disBtn.textContent !== 'On' || !JSON.parse(store['crateclash.setup']).disasters) throw new Error('the toggle should switch disasters on: ' + store['crateclash.setup']);
   console.log('setup ' + store['crateclash.setup']);
 }
 if (preset && /raid/.test(preset[1])) {
@@ -105,6 +111,27 @@ if (preset && /raid/.test(preset[1])) {
   console.log('raid ended: ' + rt + ' | ' + document.getElementById('endText').textContent + ' | ' + document.getElementById('endStats').textContent);
   key('r', true); key('r', false); frames(30);
   need(hidden('endOv') && /arrives in/.test(bossBar.innerHTML), 'R should start a new raid');
+  frames(60 * Number(process.argv[3] || 10));
+  console.log('OK');
+  process.exit(0);
+}
+if (preset && preset[1] === 'storm') {
+  // disasters on: the weather bar warns first, then names each disaster while it lasts
+  var wbar = document.getElementById('weatherBar');
+  document.getElementById('startBtn').fire('click');
+  frames(30);
+  if (!hidden('weatherBar')) throw new Error('no weather at the start: ' + wbar.innerHTML);
+  key('4', true); key('4', false);
+  var names = {}, warned = 0, k = 0;
+  while (Object.keys(names).length < 3 && hidden('endOv') && k < 9000) {
+    frames(5, null, 100); k += 5;
+    var wm = /<b(?: class="warn")?>([A-Za-z ]+?)(?: in \d+ s)?<\/b>/.exec(wbar.innerHTML);
+    if (/ in \d+ s/.test(wbar.innerHTML)) warned++;
+    else if (wm) names[wm[1]] = true;
+  }
+  if (!warned) throw new Error('the weather bar should warn before a disaster');
+  if (Object.keys(names).length < 2) throw new Error('should have seen several disasters: ' + Object.keys(names));
+  console.log('disasters seen: ' + Object.keys(names).join(', '));
   frames(60 * Number(process.argv[3] || 10));
   console.log('OK');
   process.exit(0);

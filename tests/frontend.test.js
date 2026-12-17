@@ -39,3 +39,9 @@ test('Boss Raid, watched at 8x on River Crossing: runs to its end', function () 
   assert.match(out, /raid ended: Raid (cleared!|failed)/);
   assert.match(out, /OK\s*$/);
 });
+
+test('disasters on, watched at 8x: the weather bar warns, then shows each disaster', function () {
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'frontend-harness.js'), path.join(__dirname, '..'), '10', 'storm:hills'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(out, /disasters seen: \w/);
+  assert.match(out, /OK\s*$/);
+});

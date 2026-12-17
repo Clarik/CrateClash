@@ -37,6 +37,7 @@ The title screen sets up the match, and the game remembers your choices:
 - **Rivals:** one AI team for a duel, two for a three-way fight or three for a four-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it. With four teams crates come a little faster.
 - **Plan for each AI team:** click the button at the end of an AI team's row to pick its plan, or leave it on Random plan for a different one each match (plans are listed under The AI teams).
 - **Map:** one of four environments, or Random for a different one each match.
+- **Disasters:** On or Off (Off by default), at the end of the map row. See Disasters below.
 - **AI:** Easy, Normal or Hard (in Boss Raid this row reads **Boss** and sets how tough the boss is instead). Hard aims better, thinks faster, attacks sooner and steals more; Easy shoots the nearest enemy and attacks late.
 
 **Reset setup to defaults** (asks first) puts names, colours, rivals, plans, map and difficulty back to the start.
@@ -65,6 +66,21 @@ Pick **Watch the AI** on the title screen and press Watch. Every team is AI-run,
 | P or Esc, R, T | Menu, restart, back to team setup |
 
 After 10 minutes a watched match goes into overtime: every base loses a little health each second and the AI teams attack more readily, so a match always ends, usually within about 16 minutes. The end screen names the winner and each team's plan, knockouts and builds.
+
+## Disasters
+
+Turn **Disasters** on in the setup screen and random weather and earthquakes hit the battle. They work in Versus, Boss Raid and when you watch the AI.
+
+- **Timing:** the first one comes 50 to 80 seconds in, then one every 55 to 85 seconds after the last ends. A bar at the top of the screen warns you 5 seconds ahead ("Earthquake in 4 s"), then shows what is happening and how long is left. Each one lasts 20 to 30 seconds, and the same kind never comes twice in a row.
+- **Rainstorm:** everyone walks at about four fifths of their speed, shots spread wider and units and base guns can only see 13 units away.
+- **Thick fog:** sight drops to 8 units for every unit and base gun, AI included, so fights start closer and flanks go unseen.
+- **Lightning storm:** a bolt lands every 1 to 2 seconds, often right on a unit or a crate. A yellow circle shows where 1.5 seconds before it hits. A bolt deals 60 damage to every unit in the circle (bases take 40) and smashes any crate there, loose, carried or the top crate of a pad stack. The AI steps out of a circle once it sees it.
+- **Earthquake:** the camera shakes and every second each unit takes a little damage and each base a little more. Loose crates slide about, carriers sometimes drop what they hold, and a pad stack of two or more sometimes loses its top crate, which lands beside the pad for anyone to grab.
+- **Fair to all:** disasters never pick a side. Your units, your crates and your base are hit just like everyone else's.
+
+- **In Boss Raid** the boss suffers too: a bolt that hits it takes 2 percent of its health, each earthquake jolt a little more, rain slows it and fog shortens how far it lobs shells and rockets.
+
+How much do they matter? In AI-only matches on Normal (same seeds, with and without disasters), disasters directly knocked out about 2 percent of the units lost and finished off a base in 2 of 52 matches. They change the course of a match more than that suggests, through lost crates, toppled stacks and fights that start in the fog: the winner changed about 1 match in 5 more often than a tiny random nudge alone changes it. Match length stayed about the same. Boss Raid gets harder: AI-only raids were won about 5 to 7 times in 10 with disasters on, against 6 to 8 without, because storms and quakes wear down allied bases and squads that are already close to losing.
 
 ## Boss Raid
 
@@ -167,7 +183,7 @@ node --test
 
 ## Code layout
 
-- `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation, the AI and the Boss Raid boss (`boss.js`).
+- `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation, disasters (`disaster.js`), the AI and the Boss Raid boss (`boss.js`).
 - `js/render` draws the scene with Three.js.
 - `js/core/maps.js` holds the four environments.
 - `js/ui` handles input, the HUD, the setup screen, the watch-mode camera, the shortcut bar and tips (`tips.js`, no DOM so tests run it) and sound.

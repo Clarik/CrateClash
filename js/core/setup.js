@@ -31,6 +31,7 @@
       map: 'hills',          // a CC.MAPS key or 'random'
       aiTeams: 2,            // AI opponents, 1 to 3
       difficulty: 'normal',
+      disasters: false,      // random rain, fog, lightning and earthquakes
       teams: [
         { name: '', color: 'blue', strategy: 'random' },
         { name: '', color: 'red', strategy: 'random' },
@@ -60,6 +61,7 @@
       map: s.map === 'random' || (CC.MAPS && CC.MAPS[s.map]) ? s.map : 'hills',
       aiTeams: s.aiTeams === 1 || s.aiTeams === 2 || s.aiTeams === 3 ? s.aiTeams : 2,
       difficulty: CC.DIFFICULTY && CC.DIFFICULTY[s.difficulty] ? s.difficulty : 'normal',
+      disasters: s.disasters === true,
       teams: []
     };
     var used = {};

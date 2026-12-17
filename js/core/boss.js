@@ -246,7 +246,8 @@
     // mortar
     if (boss.cooldown > 0) boss.cooldown -= dt;
     if (boss.cooldown <= 0 && !b.windup) {
-      var spot = Boss.mortarSpot(world, boss, CC.WEAPONS.bossCannon.range);
+      // rain and fog shorten the boss's sight like everyone else's
+      var spot = Boss.mortarSpot(world, boss, Math.min(CC.WEAPONS.bossCannon.range, world.sight() + 2));
       if (spot) { var shell = world.fireAt(boss, spot.x, spot.z); if (shell) shell.dmg *= Boss.level(world).dmg; boss.cooldown = CC.WEAPONS.bossCannon.cd * tempo.rate; }
       else boss.cooldown = 0.5;
     }
@@ -256,7 +257,7 @@
       b.salvoT -= dt;
       if (b.salvoT <= 0 && !b.windup) {
         b.salvoT = CC.BOSS.salvoCd * tempo.rate;
-        var range = CC.WEAPONS.bossRocket.range;
+        var range = Math.min(CC.WEAPONS.bossRocket.range, world.sight() + 2);
         var marks = world.units.filter(function (e) {
           return e.alive && e.team !== CC.BOSS_TEAM && CC.dist(boss.x, boss.z, e.x, e.z) <= range;
         });
@@ -362,7 +363,7 @@
         var wp = b.path[0];
         var wd = CC.dist(u.x, u.z, wp.x, wp.z);
         if (wd > 0.05) {
-          var spd = u.speed * Boss.tempo(b).speed * (Boss.inWater(world, u.x, u.z) ? Boss.WADE : 1);
+          var spd = u.speed * Boss.tempo(b).speed * (Boss.inWater(world, u.x, u.z) ? Boss.WADE : 1) * world.weatherSpeed();
           tx = (wp.x - u.x) / wd * spd; tz = (wp.z - u.z) / wd * spd;
           u.facing += CC.angleDiff(u.facing, Math.atan2(tx, tz)) * Math.min(1, dt * 3);
         }

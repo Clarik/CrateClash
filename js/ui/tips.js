@@ -27,6 +27,13 @@
     if (boss && boss.alive && world.bossBrain && world.bossBrain.windup && CC.dist(u.x, u.z, boss.x, boss.z) < CC.BOSS.stompRange + 2) {
       return { key: null, text: 'Step back! The boss is about to stomp.' };
     }
+    // lightning is about to strike where you stand
+    var dz = world.disaster;
+    if (dz && dz.bolts) {
+      for (var b = 0; b < dz.bolts.length; b++) {
+        if (CC.dist(u.x, u.z, dz.bolts[b].x, dz.bolts[b].z) - u.radius <= dz.bolts[b].r + 0.3) return { key: null, text: 'Move! Lightning is about to strike here.' };
+      }
+    }
     var w = CC.WEAPONS[u.weapon];
     if (u.slam) return { key: null, text: 'Hammer coming down...' };
     // an enemy at arm's length: the knife

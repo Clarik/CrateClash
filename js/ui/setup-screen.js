@@ -75,6 +75,12 @@
       mapRow.appendChild(b);
       return { key: k, el: b };
     });
+    // random disasters: rain, fog, lightning and earthquakes, for every team alike
+    this.disasterBtn = node('button', 'ghost', '');
+    this.disasterBtn.title = 'Rain, fog, lightning and earthquakes strike now and then, with a warning first. They hit every team, your unit and the crates alike.';
+    this.disasterBtn.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.disasters = !self.setup.disasters; self.changed(); });
+    mapRow.appendChild(node('span', 'dim gap', 'Disasters:'));
+    mapRow.appendChild(this.disasterBtn);
     this.box.appendChild(mapRow);
     this.mapBlurb = node('div', 'dim blurb', '');
     this.box.appendChild(this.mapBlurb);
@@ -178,6 +184,8 @@
     this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
     this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
     this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });
+    this.disasterBtn.textContent = s.disasters ? 'On' : 'Off';
+    this.disasterBtn.classList.toggle('on', !!s.disasters);
     this.mapBlurb.textContent = s.map === 'random' ? 'A different environment each match.' : CC.MAPS[s.map].blurb;
     var keys = ['easy', 'normal', 'hard'];
     this.diffBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.difficulty); });
