@@ -1038,7 +1038,7 @@
     if (this.raid && byTeam != null && byTeam !== u.team) {
       if (u.team === CC.BOSS_TEAM) {
         if (this.teams[byTeam]) this.teams[byTeam].stats.bossDmg += Math.min(amount, u.hp);
-        if (u.type === 'boss' && CC.Boss) CC.Boss.noteHurt(this, byTeam, amount);
+        if (u.type === 'boss' && CC.Boss) CC.Boss.noteHurt(this, byTeam, amount, src);
       }
       else if (byTeam !== CC.BOSS_TEAM) this.friendlyFire(byTeam, u.team, Math.min(amount, u.hp));
     }
@@ -1518,7 +1518,9 @@
     this.separate();
     for (i = 0; i < this.units.length; i++) {
       u = this.units[i];
-      if (u.alive && u.type !== 'boss') this.resolveSolids(u);
+      if (!u.alive) continue;
+      // units shoving past the boss must not push it into a wall or base either
+      if (u.type === 'boss') { if (!(u.jumpY > 0)) CC.Boss.resolve(this, u); } else this.resolveSolids(u);
     }
     for (i = 0; i < this.units.length; i++) {
       u = this.units[i];

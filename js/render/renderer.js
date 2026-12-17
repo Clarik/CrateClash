@@ -113,7 +113,11 @@
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
       // a flat fan pointing along +z, for sword sweeps
       sweep: new THREE.RingGeometry(0.35, 1, 20, 1, -Math.PI / 2 - CC.WEAPONS.sword.sweep, CC.WEAPONS.sword.sweep * 2).rotateX(-Math.PI / 2),
-      cube: new THREE.BoxGeometry(0.18, 0.18, 0.18)
+      cube: new THREE.BoxGeometry(0.18, 0.18, 0.18),
+      // a flat strip along +z from 0 to 1, for the boss's charge lane
+      lane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
+      // the marker over whoever the boss is hunting: a downward cone
+      mark: new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI)
     };
   };
 
@@ -210,7 +214,7 @@
         self.scene.add(o.root);
         self.spawnRing(u.x, u.z, world.teamOf(u.team).color, u.type === 'boss' ? 8 : 1.5);
       }
-      o.root.position.set(u.x, CC.heightAt(u.x, u.z), u.z);
+      o.root.position.set(u.x, CC.heightAt(u.x, u.z) + (u.jumpY || 0), u.z);
       var m = o.model;
       if (m.turretHead) m.turretHead.rotation.y = u.facing;
       else if (m.tankTurret) {
@@ -228,7 +232,8 @@
       if (m.boss) {
         for (var bl = 0; bl < m.legs.length; bl++) m.legs[bl].rotation.x = Math.sin(u.walk * 1.5 + bl * Math.PI) * 0.45 * moving;
         // crouch while winding up a stomp
-        var wind = world.bossBrain && world.bossBrain.windup && u.alive;
+        var bb = world.bossBrain;
+        var wind = bb && u.alive && (bb.windup || (bb.act && bb.act.stage === 'tell'));
         m.body.position.y = wind ? -0.5 : Math.abs(Math.sin(u.walk * 1.5)) * 0.15 * moving;
       } else if (m.rotor) {
         m.rotor.rotation.y += dt * 25;
@@ -263,6 +268,8 @@
     this.unitObjs.forEach(function (o, id) {
       if (!seen[id]) { self.scene.remove(o.root); o.model.torsoMat.dispose(); self.unitObjs.delete(id); }
     });
+
+    this.syncBossMark(world);
 
     // crates
     var seenC = {};
@@ -471,6 +478,29 @@
     this.addFx(disc, life, function (o, t) { o.material.opacity = 0.25 + 0.45 * t; });
   };
 
+  /** A red strip on the ground along the boss's charge, filling in until it charges. */
+  Renderer.prototype.spawnLane = function (x, z, dx, dz, len, w, life) {
+    var strip = new THREE.Mesh(this.fxGeo.lane, new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+    strip.position.set(x, CC.heightAt(x, z) + 0.12, z);
+    strip.rotation.y = Math.atan2(dx, dz);
+    strip.scale.set(w * 2, 1, len);
+    this.addFx(strip, life, function (o, t) { o.material.opacity = 0.22 + 0.45 * t; });
+  };
+
+  /** The red marker over whoever the boss is hunting (a unit, or a base). */
+  Renderer.prototype.syncBossMark = function (world) {
+    var spot = world.raid && world.boss && world.boss.alive && CC.Boss ? CC.Boss.targetSpot(world) : null;
+    if (!this.bossMark) {
+      this.bossMark = new THREE.Mesh(this.fxGeo.mark, new THREE.MeshBasicMaterial({ color: 0xff3b2f }));
+      this.scene.add(this.bossMark);
+    }
+    this.bossMark.visible = !!spot;
+    if (!spot) return;
+    var h = spot.unit ? spot.unit.height + 1.4 : 6;
+    this.bossMark.position.set(spot.x, CC.heightAt(spot.x, spot.z) + h + Math.sin(this.time * 5) * 0.2, spot.z);
+    this.bossMark.rotation.y = this.time * 2;
+  };
+
   /** A pale fan on the ground where a sword swing went. */
   Renderer.prototype.spawnSweep = function (x, z, facing, r) {
     var fan = new THREE.Mesh(this.fxGeo.sweep, new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
@@ -592,6 +622,12 @@
           break;
         }
         case 'bossWindup': this.spawnWarning(e.x, e.z, e.r, e.t); break;
+        case 'bossTell':
+          if (e.kind === 'charge') this.spawnLane(e.x, e.z, e.dx, e.dz, e.len, e.w, e.t);
+          else this.spawnWarning(e.x, e.z, e.r, e.t);
+          break;
+        case 'bossBlast': this.spawnExplosion(e.x, e.z, e.r * 0.7); this.spawnRing(e.x, e.z, 0xff7a3d, e.r * 1.1); this.shake = Math.max(this.shake || 0, e.kind === 'leap' ? 0.6 : 0.25); break;
+        case 'bossCrash': this.spawnRing(e.x, e.z, 0x3a2e22, 4); this.shake = Math.max(this.shake || 0, 0.4); break;
         case 'boltWarn': this.spawnWarning(e.x, e.z, e.r, e.t, 0xffe14d); break;
         case 'bolt': this.spawnBolt(e.x, e.z, e.r); break;
         case 'quakeTick': this.shake = Math.max(this.shake || 0, 0.55); break;

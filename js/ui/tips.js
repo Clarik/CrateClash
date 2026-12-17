@@ -33,6 +33,11 @@
     if (boss && boss.alive && world.bossBrain && world.bossBrain.windup && CC.dist(u.x, u.z, boss.x, boss.z) < CC.BOSS.stompRange + 2) {
       return { key: null, text: 'Step back! The boss is about to stomp.' };
     }
+    // standing in one of the boss's warnings: its charge lane or where it will land or a shell will fall
+    if (world.raid && CC.AI && CC.AI.bossDangerAt) {
+      var zone = CC.AI.bossDangerAt(world, u, 0);
+      if (zone) return { key: null, text: zone.kind === 'lane' ? 'Sidestep! The boss is about to charge through here.' : 'Move! Something heavy is about to land here.' };
+    }
     // lightning is about to strike where you stand
     var dz = world.disaster;
     if (dz && dz.bolts) {

@@ -805,6 +805,29 @@
   };
   AI.BOLT_REACT = 0.35;
 
+  /**
+   * A boss warning (charge lane or landing circle) this unit stands in and has noticed, or null.
+   * react: how long a warning must have shown before it counts (the AI's reaction time by default).
+   */
+  AI.bossDangerAt = function (world, u, react) {
+    if (react == null) react = AI.BOLT_REACT;
+    var b = world.raid && world.bossBrain;
+    if (!b || !b.dangers || !b.dangers.length) return null;
+    for (var i = 0; i < b.dangers.length; i++) {
+      var z = b.dangers[i];
+      if (world.time - z.born < react) continue;
+      if (z.kind === 'circle') {
+        if (CC.dist(u.x, u.z, z.x, z.z) - u.radius <= z.r + 0.3) return z;
+      } else {
+        var rx = u.x - z.x, rz = u.z - z.z;
+        var along = rx * z.dx + rz * z.dz;
+        var off = Math.abs(rx * z.dz - rz * z.dx);
+        if (along > -1 && along < z.len + 1 && off - u.radius <= z.w + 0.3) return z;
+      }
+    }
+    return null;
+  };
+
   /** Dodging and falling back come before any role. True when the unit is busy with them. */
   AI.survive = function (world, u) {
     if (u.static) return false;
@@ -828,6 +851,27 @@
         u.dodging = true;
         return true;
       }
+    }
+    // Boss Raid: get out of a charge lane or a marked landing circle once it has been noticed
+    var zone = AI.bossDangerAt(world, u);
+    if (zone) {
+      var ox, oz;
+      if (zone.kind === 'lane') {
+        // step sideways out of the lane, to whichever side is closer
+        var rx = u.x - zone.x, rz = u.z - zone.z;
+        var side = rx * zone.dz - rz * zone.dx >= 0 ? 1 : -1;
+        var along = CC.clamp(rx * zone.dx + rz * zone.dz, 0, zone.len);
+        var out = zone.w + u.radius + 1.2;
+        ox = zone.x + zone.dx * along + zone.dz * side * out; oz = zone.z + zone.dz * along - zone.dx * side * out;
+      } else {
+        var za = Math.atan2(u.x - zone.x, u.z - zone.z);
+        if (CC.dist(u.x, u.z, zone.x, zone.z) < 0.2) za = u.facing + Math.PI / 2;
+        var zr = zone.r + u.radius + 1;
+        ox = zone.x + Math.sin(za) * zr; oz = zone.z + Math.cos(za) * zr;
+      }
+      world.setMove(u, ox, oz, 0.3);
+      u.dodging = true;
+      return true;
     }
     // Disasters: step out of a circle where lightning is about to strike
     var bolt = AI.boltOver(world, u);

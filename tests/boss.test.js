@@ -233,7 +233,8 @@ test('boss: walks around rocks, walls and bases on every map, and wades through 
       w.update(1 / 30);
       const b = w.boss;
       if (!b || !b.alive) continue;
-      worst = Math.max(worst, overlap(w, b));
+      // in the middle of a leap it is up in the air, over whatever is below
+      if (!(b.jumpY > 0)) worst = Math.max(worst, overlap(w, b));
       const tt = w.bossBrain.targetTeam;
       if (tt != null && CC.dist(b.x, b.z, w.teams[tt].hq.x, w.teams[tt].hq.z) < 12) reached = true;
     }
@@ -245,4 +246,97 @@ test('boss: walks around rocks, walls and bases on every map, and wades through 
   const boss = CC.Boss.spawn(r);
   r.teams.forEach(t => assert.ok(CC.Boss.findPath(r, boss, t.hq.x, t.hq.z), 'a path to ' + t.name));
   assert.ok(CC.Boss.inWater(r, -8, -2), 'the river is water the boss can wade');
+});
+
+// v4.8: the boss hunts units as well as bases, and moves around with surprise moves that warn first.
+function stepBoss(w, secs) {
+  for (let t = 0; t < secs; t += 1 / 60) { CC.Boss.update(w, 1 / 60); CC.Boss.move(w, w.boss, 1 / 60); w.time += 1 / 60; }
+}
+
+test('boss: goes after a unit that hurt it, not only a base', () => {
+  const w = bare();
+  const boss = CC.Boss.spawn(w);
+  const u = w.spawnUnit(1, 'trooper', boss.x + 10, boss.z);
+  CC.Boss.noteHurt(w, 1, 400, u);
+  let picks = 0;
+  for (let i = 0; i < 20; i++) { CC.Boss.pickTarget(w, boss); if (w.bossBrain.targetUnit === u.id) picks++; }
+  assert.ok(picks >= 18, 'it hunts the trooper that shot it (' + picks + '/20)');
+  const spot = CC.Boss.targetSpot(w);
+  assert.strictEqual(spot.unit, u, 'the marker spot is the trooper');
+  w.drainEvents();
+  u.alive = false;
+  CC.Boss.pickTarget(w, boss);
+  assert.notStrictEqual(w.bossBrain.targetUnit, u.id, 'a fallen target is dropped');
+});
+
+test('boss: a charge shows its lane for a second before anyone is hit', () => {
+  const w = bare();
+  const boss = CC.Boss.spawn(w);
+  boss.x = 0; boss.z = 0;
+  const u = w.spawnUnit(1, 'heavy', 12, 0);
+  w.bossBrain.targetUnit = u.id; w.bossBrain.targetTeam = 1;
+  w.bossBrain.moveT = 99; w.bossBrain.stompT = 99; w.bossBrain.retargetT = 99;
+  w.drainEvents();
+  assert.ok(CC.Boss.startMove(w, boss, 'charge'));
+  const tell = w.drainEvents().find(e => e.type === 'bossTell');
+  assert.ok(tell && tell.kind === 'charge' && tell.t >= 1, 'a warning lane of at least a second');
+  assert.ok(CC.AI.bossDangerAt(w, u, 0), 'the heavy stands in the marked lane');
+  stepBoss(w, CC.BOSS.tell - 0.05);
+  assert.strictEqual(u.hp, u.maxHp, 'nothing hits during the warning');
+  stepBoss(w, 1.5);
+  assert.ok(!u.alive || u.hp < u.maxHp, 'the charge runs over whoever stayed in the lane');
+  assert.strictEqual(w.bossBrain.act, null, 'the charge ends');
+});
+
+test('boss: a leap marks where it lands, then hits there', () => {
+  const w = bare();
+  const boss = CC.Boss.spawn(w);
+  boss.x = 0; boss.z = 0;
+  const u = w.spawnUnit(1, 'heavy', 18, 2);
+  w.bossBrain.targetUnit = u.id; w.bossBrain.targetTeam = 1;
+  w.bossBrain.moveT = 99; w.bossBrain.stompT = 99; w.bossBrain.retargetT = 99;
+  assert.ok(CC.Boss.startMove(w, boss, 'leap'));
+  const zone = w.bossBrain.dangers.find(z => z.kind === 'circle');
+  assert.ok(zone, 'a landing circle is marked');
+  stepBoss(w, CC.BOSS.tell * 0.9);
+  assert.strictEqual(u.hp, u.maxHp, 'nothing hits before it lands');
+  stepBoss(w, CC.BOSS.tell + CC.BOSS.leapTime);
+  assert.ok(CC.dist(boss.x, boss.z, zone.x, zone.z) < 2, 'it lands in the marked circle');
+  assert.ok(!u.alive || u.hp < u.maxHp, 'the landing hurts the unit under it');
+});
+
+test('boss: AI units step out of a charge lane once they notice it', () => {
+  const w = bare();
+  w.noAI = false;
+  CC.AI.init(w);
+  const boss = CC.Boss.spawn(w);
+  boss.x = 0; boss.z = 0;
+  const u = w.spawnUnit(1, 'trooper', 10, 0);
+  w.bossBrain.targetUnit = u.id; w.bossBrain.targetTeam = 1;
+  CC.Boss.startMove(w, boss, 'charge');
+  assert.strictEqual(CC.AI.bossDangerAt(w, u), null, 'not noticed at once');
+  w.time += CC.AI.BOLT_REACT + 0.05;
+  assert.strictEqual(CC.AI.survive(w, u), true);
+  const lane = w.bossBrain.dangers[0];
+  const off = Math.abs((u.moveTo.x - lane.x) * lane.dz - (u.moveTo.z - lane.z) * lane.dx);
+  assert.ok(off > lane.w + u.radius, 'heads sideways out of the lane');
+});
+
+test('boss: in a raid it mixes its moves in no set order and roams the map', () => {
+  const w = raidWorld(7, 2);
+  const moves = [];
+  let maxFromMid = 0, unitTargets = 0;
+  while (w.time < CC.BOSS.arriveAt + 120 && !w.result) {
+    w.update(1 / 60);
+    for (const e of w.drainEvents()) {
+      if (e.type === 'bossMove') moves.push(e.kind);
+      if (e.type === 'bossTarget' && e.unit != null) unitTargets++;
+    }
+    if (w.boss && w.boss.alive) maxFromMid = Math.max(maxFromMid, Math.hypot(w.boss.x, w.boss.z));
+  }
+  assert.ok(moves.length >= 8, 'it keeps moving (' + moves.length + ' moves)');
+  assert.ok(new Set(moves).size >= 3, 'at least three kinds of move: ' + moves.join(','));
+  for (let i = 2; i < moves.length; i++) assert.ok(!(moves[i] === moves[i - 1] && moves[i] === moves[i - 2]), 'never the same move three times running');
+  assert.ok(unitTargets >= 2, 'it hunts units, not just bases');
+  assert.ok(maxFromMid > 15, 'it gets around the map');
 });

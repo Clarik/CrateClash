@@ -99,9 +99,13 @@
     } else {
       var frac = Math.max(0, boss.hp / boss.maxHp);
       var state = !boss.alive ? 'Down!' : (b.enraged ? '<b class="warn">Enraged</b>' : 'Phase ' + b.phase + ' of 3');
-      var tgt = boss.alive && b.targetTeam != null ? world.teams[b.targetTeam] : null;
+      var spot = boss.alive && CC.Boss ? CC.Boss.targetSpot(world) : null;
+      var tgt = spot && b.targetTeam != null ? world.teams[b.targetTeam] : null;
+      var what = !tgt ? '' : (spot.unit ? (spot.unit === world.playerUnit() && !this.watching ? '<b class="warn">you</b>' :
+        teamTag(tgt) + "'s " + esc(CC.UNIT_TYPES[spot.unit.type].name.toLowerCase())) :
+        teamTag(tgt) + "'s base" + (tgt.id === 0 && !this.watching ? ' (yours)' : ''));
       html = '<div class="bossName">' + esc(CC.BOSS.name) + ' <span class="dim">' + state + '</span>' +
-        (tgt ? '<span class="right dim">going for ' + teamTag(tgt) + (tgt.id === 0 && !this.watching ? ' (you)' : '') + '</span>' : '') + '</div>' +
+        (tgt ? '<span class="right dim">hunting ' + what + '</span>' : '') + '</div>' +
         '<div class="bar boss"><div style="width:' + (frac * 100).toFixed(1) + '%"></div>' +
         '<i style="left:' + (CC.BOSS.phases[0] * 100) + '%"></i><i style="left:' + (CC.BOSS.phases[1] * 100) + '%"></i></div>';
     }
@@ -192,7 +196,21 @@
           break;
         case 'bossEnrage': this.log('<b class="warn">The ' + esc(CC.BOSS.name) + ' is enraged!</b>'); this.notice('Boss enraged!'); break;
         case 'bossDrones': this.log(esc(CC.BOSS.name) + ' called ' + e.count + ' scrap drone' + (e.count > 1 ? 's' : ''), true); break;
-        case 'bossTarget': this.log(esc(CC.BOSS.name) + ' turns on ' + teamTag(world.teams[e.team]) + (e.team === 0 && !this.watching ? ': <b class="warn">your base!</b>' : '')); break;
+        case 'bossTarget': {
+          var hunted = e.unit != null ? world.unitById(e.unit) : null;
+          var mine = e.team === 0 && !this.watching;
+          if (hunted && hunted === world.playerUnit() && !this.watching) {
+            this.log('<b class="warn">' + esc(CC.BOSS.name) + ' is hunting you!</b>');
+            this.notice('The ' + CC.BOSS.name + ' is coming for you');
+          } else if (hunted) this.log(esc(CC.BOSS.name) + ' goes after ' + teamTag(world.teams[e.team]) + "'s " + esc(CC.UNIT_TYPES[hunted.type].name.toLowerCase()), !mine);
+          else this.log(esc(CC.BOSS.name) + ' turns on ' + teamTag(world.teams[e.team]) + (mine ? ': <b class="warn">your base!</b>' : "'s base"));
+          break;
+        }
+        case 'bossMove':
+          if (e.kind === 'charge') this.log(esc(CC.BOSS.name) + ' gets ready to charge', true);
+          else if (e.kind === 'leap' || e.kind === 'roam') this.log(esc(CC.BOSS.name) + ' crouches to leap', true);
+          else if (e.kind === 'rain') this.log(esc(CC.BOSS.name) + ' rains scrap shells', true);
+          break;
         case 'bossDown': this.log('<b class="good">The ' + esc(CC.BOSS.name) + ' is down!</b>'); break;
         case 'friendlyFire':
           if (this.watching || e.team === 0 || e.victim === 0) {
