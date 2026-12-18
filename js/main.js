@@ -22,6 +22,7 @@
   var pauseOv = document.getElementById('pauseOv');
   var endOv = document.getElementById('endOv');
   var hints = document.getElementById('hints');
+  var soundHint = document.getElementById('soundHint');
   // what each build gives you, from the one list in data.js: the help panel's list and hover hints on the title screen
   (function () {
     var list = document.getElementById('troopList');
@@ -45,7 +46,6 @@
     showStartText();
     if (!started) newGame(); // the arena behind the title shows the new colours
   });
-  setupScreen.addMusic(music);
   function showStartText() { document.getElementById('startText').textContent = setup.mode === 'watch' ? 'Watch' : 'Start'; }
   showStartText();
 
@@ -76,6 +76,7 @@
   function start() {
     if (started && !ended) return;
     sound.unlock();
+    closeSettings();
     if (ended) newGame();
     started = true;
     paused = false;
@@ -179,6 +180,7 @@
     },
     pause: function () {
       if (answer(false)) return;
+      if (closeSettings()) return;
       // Esc on the title screen backs out of More options
       if (!started || !title.classList.contains('hidden')) { setupScreen.closeMore(); return; }
       setPaused(!paused);
@@ -195,15 +197,52 @@
     if (CC.typing(e)) return;
     if (e.key.toLowerCase() === 'm') {
       var muted = sound.toggle();
+      showSettings();
       hud.notice(muted ? 'Sound off' : 'Sound on');
     }
     if (e.key.toLowerCase() === 'u') {
       var on = music.toggle();
-      setupScreen.show();
+      showSettings();
       hud.notice(on ? 'Music on (U to turn off)' : 'Music off (U to turn on)');
     }
   });
   canvas.addEventListener('mousedown', function () { sound.unlock(); });
+  // browsers only allow sound after a click or key press: any click on the page starts it, so the menu music plays at once
+  window.addEventListener('pointerdown', function () { sound.unlock(); }, true);
+  window.addEventListener('click', function () { sound.unlock(); }, true);
+
+  // Settings: music and sound-effects sliders and mute, kept between visits; Back or Esc returns
+  var settingsOv = document.getElementById('settingsOv');
+  var musicVol = document.getElementById('musicVol'), sfxVol = document.getElementById('sfxVol'), muteAll = document.getElementById('muteAll');
+  function showSettings() {
+    musicVol.value = Math.round(music.vol * 100);
+    sfxVol.value = Math.round(sound.sfx * 100);
+    muteAll.checked = sound.muted;
+    document.getElementById('musicVal').textContent = musicVol.value + '%';
+    document.getElementById('sfxVal').textContent = sfxVol.value + '%';
+  }
+  var settingsFromPause = false;
+  function openSettings(fromPause) {
+    sound.unlock();
+    settingsFromPause = !!fromPause;
+    if (fromPause) pauseOv.classList.add('hidden');
+    showSettings();
+    settingsOv.classList.remove('hidden');
+  }
+  function closeSettings() {
+    if (settingsOv.classList.contains('hidden')) return false;
+    settingsOv.classList.add('hidden');
+    if (settingsFromPause && paused) pauseOv.classList.remove('hidden');
+    return true;
+  }
+  musicVol.addEventListener('input', function () { music.setVolume(musicVol.value / 100); showSettings(); });
+  sfxVol.addEventListener('input', function () { sound.setSfx(sfxVol.value / 100); showSettings(); });
+  sfxVol.addEventListener('change', function () { sound.tone(660, 0.12, 'square', 0.2); }); // a beep at the new level
+  muteAll.addEventListener('change', function () { sound.setMuted(muteAll.checked); showSettings(); });
+  document.getElementById('settingsBtn').addEventListener('click', function (e) { e.currentTarget.blur(); openSettings(false); });
+  document.getElementById('pauseSettingsBtn').addEventListener('click', function (e) { e.currentTarget.blur(); openSettings(true); });
+  document.getElementById('settingsBack').addEventListener('click', function (e) { e.currentTarget.blur(); closeSettings(); });
+  showSettings();
 
   document.getElementById('startBtn').addEventListener('click', start);
   document.getElementById('resumeBtn').addEventListener('click', function () { setPaused(false); });
@@ -309,6 +348,7 @@
     // calm on the menus and when paused, a beat in battle, harder while the raid boss is up
     music.setMood(!started || paused || ended ? 'menu' : (world.raid && world.boss && world.boss.alive ? 'boss' : 'battle'));
     music.update();
+    soundHint.classList.toggle('hidden', sound.ready());
     requestAnimationFrame(frame);
   }
 

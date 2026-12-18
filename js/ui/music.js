@@ -1,14 +1,14 @@
 /* Crate Clash - background music, made in the browser with Web Audio (no music files, no borrowed tunes).
  * Three moods that fade into each other: calm on the menus, a steady beat in battle, a harder, faster one
- * while the Boss Raid boss is up. U turns the music off and on; M still silences everything.
+ * while the Boss Raid boss is up. Its volume is a slider in Settings; U turns it off and on; M silences everything.
  * The notes are picked fresh every bar from the chord, so it never loops the same phrase for long. */
 (function (root) {
   'use strict';
   var CC = root.CC || (root.CC = {});
 
-  // volume levels offered in More options; the base gain keeps music well under the sound effects
-  CC.MUSIC_LEVELS = { off: 0, low: 0.5, normal: 1 };
+  // the base gain keeps music well under the sound effects; the Settings slider scales it from 0 to 1
   var BASE_GAIN = 0.16;
+  var OLD_LEVELS = { off: 0, low: 0.5, normal: 1 }; // how v4.9 saved it
 
   // chord roots as semitones above A (A minor: Am, F, C, G and Am, Dm, E, Am), as chord tone sets
   var PROGRESSIONS = [
@@ -27,12 +27,15 @@
   function Music(sound) {
     this.sound = sound;
     this.mood = 'menu';
-    this.level = 'normal';
+    this.vol = 0.8;
     try {
       var saved = localStorage.getItem('crateclash.music');
-      if (saved && CC.MUSIC_LEVELS[saved] != null) this.level = saved;
+      if (saved != null) {
+        var v = OLD_LEVELS[saved] != null ? OLD_LEVELS[saved] : parseFloat(saved);
+        if (!isNaN(v)) this.vol = Math.max(0, Math.min(1, v));
+      }
     } catch (e) { /* file:// may block storage */ }
-    this.lastOn = this.level === 'off' ? 'normal' : this.level;
+    this.lastOn = this.vol > 0 ? this.vol : 0.8;
     this.gain = null;
     this.next = 0;      // audio time of the next step
     this.step = 0;      // 16th-note step within the bar
@@ -53,7 +56,7 @@
     if (!this.gain) {
       this.gain = ctx.createGain();
       this.gain.gain.value = 0;
-      this.gain.connect(this.sound.master);
+      this.gain.connect(this.sound.out || this.sound.master);
       this.next = ctx.currentTime + 0.1;
     }
     return ctx;
@@ -61,21 +64,20 @@
 
   Music.prototype.volume = function () {
     if (this.sound.muted) return 0;
-    return BASE_GAIN * (CC.MUSIC_LEVELS[this.level] || 0);
+    return BASE_GAIN * this.vol;
   };
 
-  /** Off, low or normal; remembered between visits. */
-  Music.prototype.setLevel = function (level) {
-    if (CC.MUSIC_LEVELS[level] == null) return;
-    this.level = level;
-    if (level !== 'off') this.lastOn = level;
-    try { localStorage.setItem('crateclash.music', level); } catch (e) { /* ignore */ }
+  /** Music volume from 0 (off) to 1; remembered between visits. */
+  Music.prototype.setVolume = function (v) {
+    this.vol = Math.max(0, Math.min(1, +v || 0));
+    if (this.vol > 0) this.lastOn = this.vol;
+    try { localStorage.setItem('crateclash.music', String(this.vol)); } catch (e) { /* ignore */ }
   };
 
-  /** U key: music off, or back to the level it had. Returns true when the music is now on. */
+  /** U key: music off, or back to the volume it had. Returns true when the music is now on. */
   Music.prototype.toggle = function () {
-    this.setLevel(this.level === 'off' ? this.lastOn : 'off');
-    return this.level !== 'off';
+    this.setVolume(this.vol > 0 ? 0 : this.lastOn);
+    return this.vol > 0;
   };
 
   Music.prototype.setMood = function (mood) { if (MOODS[mood]) this.mood = mood; };

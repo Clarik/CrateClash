@@ -22,54 +22,67 @@
     return e;
   }
 
+  /** A setup row: a label in a fixed column and a segmented group of buttons beside it. */
+  var building = null; // the SetupScreen being built, so its rows know whom to tell about a change
+  function row(label) {
+    var el = node('div', 'setupRow');
+    var lab = node('span', 'rowLabel', label);
+    var group = node('div', 'seg');
+    el.appendChild(lab);
+    el.appendChild(group);
+    return { el: el, label: lab, seg: group, owner: building };
+  }
+
+  /** One button of a row's segmented group; act() changes the setup, then the screen redraws. */
+  function seg(r, text, tip, act) {
+    var b = node('button', 'segBtn', text);
+    if (tip) b.title = tip;
+    b.addEventListener('click', function (e) {
+      if (e && e.currentTarget) e.currentTarget.blur();
+      act();
+      r.owner.changed();
+    });
+    r.seg.appendChild(b);
+    return b;
+  }
+
   SetupScreen.prototype.build = function () {
     var self = this;
+    building = this;
     this.box.innerHTML = '';
     this.rows = [];
-    // mode: play a team, or watch the AI teams fight
-    var modeRow = node('div', 'setupOpts');
+    // each choice is a labelled row: the label in a fixed column, its buttons as one segmented control
+    // play a team, or watch the AI teams fight
+    var mode = row('Mode');
     this.modeBtns = [['play', 'Play'], ['watch', 'Watch the AI']].map(function (m) {
-      var b = node('button', 'ghost', m[1]);
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.mode = m[0]; self.changed(); });
-      modeRow.appendChild(b);
-      return b;
+      return seg(mode, m[1], null, function () { self.setup.mode = m[0]; });
     });
+    this.box.appendChild(mode.el);
     // what kind of match: every team for itself, or everyone against the boss
-    modeRow.appendChild(node('span', 'dim gap', 'Game:'));
     var gameTips = {
       versus: 'Every team for itself: last base standing wins.',
       raid: 'Every team works together against one giant boss. Shots hurt allies too.',
       endless: 'No winner and no end: a knocked-out base comes back after 20 seconds, and a base under attack sends out troopers. Play as long as you like.'
     };
     this.gameKeys = ['versus', 'raid', 'endless'];
+    var game = row('Game');
     this.gameBtns = [['versus', 'Versus'], ['raid', 'Boss Raid'], ['endless', 'Endless War']].map(function (m) {
-      var b = node('button', 'ghost', m[1]);
-      b.title = gameTips[m[0]];
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.game = m[0]; self.changed(); });
-      modeRow.appendChild(b);
-      return b;
+      return seg(game, m[1], gameTips[m[0]], function () { self.setup.game = m[0]; });
     });
-    this.box.appendChild(modeRow);
+    this.box.appendChild(game.el);
 
     // the choices most matches need: how many teams and where. Everything else waits under More options.
-    var quick = node('div', 'setupOpts');
-    this.countLabel = node('span', 'dim', 'Rivals:');
-    quick.appendChild(this.countLabel);
+    var count = row('Rivals');
+    this.countLabel = count.label;
     this.countBtns = [1, 2, 3].map(function (n) {
-      var b = node('button', 'ghost', String(n));
-      b.title = n + ' AI ' + (n === 1 ? 'team' : 'teams');
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.aiTeams = n; self.changed(); });
-      quick.appendChild(b);
-      return b;
+      return seg(count, String(n), n + ' AI ' + (n === 1 ? 'team' : 'teams'), function () { self.setup.aiTeams = n; });
     });
-    quick.appendChild(node('span', 'dim gap', 'Map:'));
+    this.box.appendChild(count.el);
+    var map = row('Map');
     this.mapBtns = CC.MAP_KEYS.concat(['random']).map(function (k) {
-      var b = node('button', 'ghost', k === 'random' ? 'Random' : CC.MAPS[k].name);
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.map = k; self.changed(); });
-      quick.appendChild(b);
-      return { key: k, el: b };
+      return { key: k, el: seg(map, k === 'random' ? 'Random' : CC.MAPS[k].name, null, function () { self.setup.map = k; }) };
     });
-    this.box.appendChild(quick);
+    this.box.appendChild(map.el);
     this.mapBlurb = node('div', 'dim blurb', '');
     this.box.appendChild(this.mapBlurb);
 
@@ -84,35 +97,32 @@
     this.more = node('div', 'more');
     this.box.appendChild(this.more);
 
+    var head = node('div', 'teamRow teamHead');
+    ['Team', 'Name', 'Colour', 'Plan'].forEach(function (h) { head.appendChild(node('span', null, h)); });
+    this.more.appendChild(head);
     this.labels = [];
     for (var i = 0; i < 4; i++) this.rows.push(this.makeRow(i, i === 0 ? 'You' : 'AI ' + i));
 
-    var opts = node('div', 'setupOpts');
-    this.diffLabel = node('span', 'dim', 'AI:');
-    opts.appendChild(this.diffLabel);
+    var diff = row('AI');
+    this.diffLabel = diff.label;
     this.diffBtns = ['easy', 'normal', 'hard'].map(function (d) {
-      var b = node('button', 'ghost', CC.DIFFICULTY[d].name);
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.difficulty = d; self.changed(); });
-      opts.appendChild(b);
-      return b;
+      return seg(diff, CC.DIFFICULTY[d].name, null, function () { self.setup.difficulty = d; });
     });
+    this.more.appendChild(diff.el);
     // random disasters: rain, fog, lightning and earthquakes, for every team alike
-    this.disasterBtn = node('button', 'ghost', '');
-    this.disasterBtn.title = 'Rain, fog, lightning and earthquakes strike now and then, with a warning first. They hit every team, your unit and the crates alike.';
-    this.disasterBtn.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.disasters = !self.setup.disasters; self.changed(); });
-    opts.appendChild(node('span', 'dim gap', 'Disasters:'));
-    opts.appendChild(this.disasterBtn);
-    // how much the game screen shows: just what you need, or every panel
-    opts.appendChild(node('span', 'dim gap', 'Screen:'));
-    this.hudBtns = [['simple', 'Simple'], ['detailed', 'Detailed']].map(function (m) {
-      var b = node('button', 'ghost', m[1]);
-      b.title = m[0] === 'simple' ? 'Team health, your unit, your pad and build list, and a short key bar.' :
-        'Every panel: team plans and scores, the order buttons, the crate recipe strip, a bigger map and every message.';
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.setup.hud = m[0]; self.changed(); });
-      opts.appendChild(b);
-      return b;
+    var dis = row('Disasters');
+    var disTip = 'Rain, fog, lightning and earthquakes strike now and then, with a warning first. They hit every team, your unit and the crates alike.';
+    this.disasterBtns = [false, true].map(function (on) {
+      return seg(dis, on ? 'On' : 'Off', disTip, function () { self.setup.disasters = on; });
     });
-    this.more.appendChild(opts);
+    this.more.appendChild(dis.el);
+    // how much the game screen shows: just what you need, or every panel
+    var scr = row('Screen');
+    this.hudBtns = [['simple', 'Simple'], ['detailed', 'Detailed']].map(function (m) {
+      return seg(scr, m[1], m[0] === 'simple' ? 'Team health, your unit, your pad and build list, and a short key bar.' :
+        'Every panel: team plans and scores, the order buttons, the crate recipe strip, a bigger map and every message.', function () { self.setup.hud = m[0]; });
+    });
+    this.more.appendChild(scr.el);
     // the page's reset button moves in here too
     var reset = typeof document !== 'undefined' && document.getElementById ? document.getElementById('resetSetupBtn') : null;
     var wrap = node('div', 'setupOpts backRow');
@@ -155,7 +165,7 @@
     });
     row.appendChild(sw);
     // an AI team's plan: random each match, or one picked here; Tab-like cycling on each click
-    var strat = node('button', 'ghost small strat', '');
+    var strat = node('button', 'segBtn strat', '');
     strat.addEventListener('click', function (e) {
       if (e && e.currentTarget) e.currentTarget.blur();
       var keys = ['random'].concat(CC.STRATEGY_KEYS);
@@ -197,7 +207,9 @@
       var c = CC.colorByKey(t.color);
       if (!typing) r.name.value = t.name;
       r.name.placeholder = c.name;
-      r.name.style.borderColor = '#' + ('000000' + c.hex.toString(16)).slice(-6);
+      var hex = '#' + ('000000' + c.hex.toString(16)).slice(-6);
+      r.name.style.borderColor = hex;
+      r.el.style.borderLeftColor = hex; // the team's colour as a stripe down the row
       r.el.classList.toggle('off', i > s.aiTeams);
       var mine = i === 0 && s.mode === 'play';
       r.strat.style.visibility = mine ? 'hidden' : 'visible';
@@ -212,8 +224,8 @@
     });
     var watch = s.mode === 'watch';
     var raid = s.game === 'raid';
-    this.countLabel.textContent = watch ? 'Teams:' : (raid ? 'Allies:' : 'Rivals:');
-    this.diffLabel.textContent = raid ? 'Boss:' : 'AI:';
+    this.countLabel.textContent = watch ? 'Teams' : (raid ? 'Allies' : 'Rivals');
+    this.diffLabel.textContent = raid ? 'Boss' : 'AI';
     this.countBtns.forEach(function (b, k) {
       b.classList.toggle('on', k + 1 === s.aiTeams);
       b.textContent = String(watch ? k + 2 : k + 1);
@@ -224,33 +236,14 @@
     this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
     this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
     this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });
-    this.disasterBtn.textContent = s.disasters ? 'On' : 'Off';
-    this.disasterBtn.classList.toggle('on', !!s.disasters);
+    this.disasterBtns.forEach(function (b, k) { b.classList.toggle('on', !!s.disasters === (k === 1)); });
     this.mapBlurb.textContent = s.map === 'random' ? 'A different environment each match.' : CC.MAPS[s.map].blurb;
     var keys = ['easy', 'normal', 'hard'];
     this.diffBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.difficulty); });
     this.hudBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'simple' : 'detailed') === s.hud); });
-    if (this.musicBtns) { var lv = this.music.level; this.musicBtns.forEach(function (b, k) { b.classList.toggle('on', ['off', 'low', 'normal'][k] === lv); }); }
     this.more.classList.toggle('hidden', !this.moreOpen);
     this.moreBtn.textContent = this.moreOpen ? 'Fewer options ▴' : 'More options ▾';
     this.moreSummary.textContent = this.moreOpen ? '' : CC.setupChanges(s).join(' · ');
-  };
-
-  /** Music volume buttons (Off, Low, Normal) in More options; they act at once and are remembered. */
-  SetupScreen.prototype.addMusic = function (music) {
-    var self = this;
-    this.music = music;
-    var row = node('div', 'setupOpts');
-    row.appendChild(node('span', 'dim', 'Music:'));
-    this.musicBtns = [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal']].map(function (m) {
-      var b = node('button', 'ghost', m[1]);
-      b.title = 'Background music, made in the game. U turns it off and on during a match; M silences every sound.';
-      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); music.setLevel(m[0]); self.show(); });
-      row.appendChild(b);
-      return b;
-    });
-    this.more.insertBefore ? this.more.insertBefore(row, this.backBtn.parentNode) : this.more.appendChild(row);
-    this.show();
   };
 
   /** Fold More options away again and bring the top of the setup back into view. True if it was open. */

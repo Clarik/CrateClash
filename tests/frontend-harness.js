@@ -55,12 +55,16 @@ frames(5);
 if (process.argv[4] === 'setup') {
   // use the title screen's team setup: rename, recolour, one rival, hard AI, and check typing does not steer the game
   var box = document.getElementById('setup');
-  var modeRow = box.children[0], quick = box.children[1], moreRow = box.children[3], more = box.children[4];
+  // v4.10 layout: labelled rows (label, then a group of buttons): mode, game, rivals, map; the map's blurb; More options
+  var segOf = function (r) { return r.children[1]; };
+  var gameRow = box.children[1], countRow = box.children[2], mapRow = box.children[3], moreRow = box.children[5], more = box.children[6];
   // the rarely used options start folded away under More options, and open with one click
   if (!more.classList.contains('hidden') || !/More options/.test(moreRow.children[0].textContent)) throw new Error('More options should start folded: ' + moreRow.children[0].textContent);
   moreRow.children[0].fire('click');
   if (more.classList.contains('hidden')) throw new Error('More options should open');
-  var rows = more.children.slice(0, 4), opts = more.children[4];
+  // More options: a header, the four team rows, then AI level, disasters and screen rows
+  if (more.children[0].children[1].textContent !== 'Name') throw new Error('the team table should have a header row');
+  var rows = more.children.slice(1, 5), diffRow = more.children[5], disRow = more.children[6], scrRow = more.children[7];
   var nameBox = rows[0].children[1];
   nameBox.value = 'Crate Crew';
   nameBox.fire('input');
@@ -68,12 +72,12 @@ if (process.argv[4] === 'setup') {
   (listeners.keydown || []).forEach(function (f) { f({ key: 'r', target: nameBox, preventDefault: noop, repeat: false }); });
   rows[0].children[2].children[3].fire('click');   // green
   rows[1].children[2].children[3].fire('click');   // AI 1 asks for green too: swaps, you get red
-  quick.children[1].fire('click');                  // 1 AI team
-  opts.children[3].fire('click');                   // Hard
-  quick.children[5 + sandbox.CC.MAP_KEYS.indexOf('river')].fire('click'); // River Crossing
+  segOf(countRow).children[0].fire('click');        // 1 AI team
+  segOf(diffRow).children[2].fire('click');         // Hard
+  segOf(mapRow).children[sandbox.CC.MAP_KEYS.indexOf('river')].fire('click'); // River Crossing
   rows[1].children[3].fire('click');                // AI 1: from a random plan to the first named one
-  modeRow.children[4].fire('click');                // Boss Raid
-  if (quick.children[0].textContent !== 'Allies:') throw new Error('in a raid the AI teams are allies: ' + quick.children[0].textContent);
+  segOf(gameRow).children[1].fire('click');         // Boss Raid
+  if (countRow.children[0].textContent !== 'Allies') throw new Error('in a raid the AI teams are allies: ' + countRow.children[0].textContent);
   var firstPlan = sandbox.CC.STRATEGY_KEYS[0];
   var saved = JSON.parse(store['crateclash.setup']);
   if (saved.game !== 'raid') throw new Error('raid not saved');
@@ -81,13 +85,13 @@ if (process.argv[4] === 'setup') {
       saved.teams[0].color !== 'red' || saved.teams[1].color !== 'green' || saved.map !== 'river' || saved.teams[1].strategy !== firstPlan) throw new Error('setup not saved: ' + store['crateclash.setup']);
   if (!rows[2].classList.contains('off') || !rows[3].classList.contains('off')) throw new Error('unused team rows should be greyed out');
   // the Disasters toggle: off by default, on after a click, saved with the setup
-  var disBtn = opts.children[5];
-  if (disBtn.textContent !== 'Off' || JSON.parse(store['crateclash.setup']).disasters) throw new Error('disasters should start off: ' + disBtn.textContent);
-  disBtn.fire('click');
-  if (disBtn.textContent !== 'On' || !JSON.parse(store['crateclash.setup']).disasters) throw new Error('the toggle should switch disasters on: ' + store['crateclash.setup']);
+  var disOff = segOf(disRow).children[0], disOn = segOf(disRow).children[1];
+  if (!disOff.classList.contains('on') || JSON.parse(store['crateclash.setup']).disasters) throw new Error('disasters should start off');
+  disOn.fire('click');
+  if (!disOn.classList.contains('on') || disOff.classList.contains('on') || !JSON.parse(store['crateclash.setup']).disasters) throw new Error('On should switch disasters on: ' + store['crateclash.setup']);
   // the screen: simple by default, Detailed is saved and brings back every panel
   if (JSON.parse(store['crateclash.setup']).hud !== 'simple') throw new Error('the screen should start simple');
-  opts.children[8].fire('click');
+  segOf(scrRow).children[1].fire('click');
   if (JSON.parse(store['crateclash.setup']).hud !== 'detailed') throw new Error('Detailed should be saved: ' + store['crateclash.setup']);
   // folded again, the line beside More options says what was changed
   moreRow.children[0].fire('click');
@@ -98,7 +102,7 @@ if (process.argv[4] === 'setup') {
   if (document.getElementById('hud').classList.contains('simple')) throw new Error('the detailed screen should not be simple');
   // back to Simple for the rest of the run
   moreRow.children[0].fire('click');
-  opts.children[7].fire('click');
+  segOf(scrRow).children[0].fire('click');
   if (!document.getElementById('hud').classList.contains('simple')) throw new Error('Simple should switch the screen back');
   // v4.9: a Back button at the bottom of More options, and Esc, fold it away again
   var backRow = more.children[more.children.length - 1];
@@ -109,6 +113,20 @@ if (process.argv[4] === 'setup') {
   key('Escape', true); key('Escape', false);
   if (!more.classList.contains('hidden')) throw new Error('Esc should fold More options');
   if (!hidden('pauseOv')) throw new Error('Esc on the title screen should not pause');
+  // v4.10: Settings from the title screen: sliders for music and sound effects, a mute box, Back and Esc
+  document.getElementById('settingsBtn').fire('click');
+  if (hidden('settingsOv')) throw new Error('Settings should open');
+  var mv = document.getElementById('musicVol'); mv.value = 35; mv.fire('input');
+  var sv = document.getElementById('sfxVol'); sv.value = 60; sv.fire('input');
+  var mu = document.getElementById('muteAll'); mu.checked = true; mu.fire('change');
+  if (store['crateclash.music'] !== '0.35' || store['crateclash.sfx'] !== '0.6' || store['crateclash.muted'] !== '1') throw new Error('settings not saved: ' + JSON.stringify(store));
+  if (document.getElementById('musicVal').textContent !== '35%') throw new Error('music value label: ' + document.getElementById('musicVal').textContent);
+  mu.checked = false; mu.fire('change');
+  document.getElementById('settingsBack').fire('click');
+  if (!hidden('settingsOv')) throw new Error('Back should close Settings');
+  document.getElementById('settingsBtn').fire('click');
+  key('Escape', true); key('Escape', false);
+  if (!hidden('settingsOv')) throw new Error('Esc should close Settings');
   console.log('setup ' + store['crateclash.setup']);
 }
 if (preset && /raid/.test(preset[1])) {

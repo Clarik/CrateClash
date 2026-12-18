@@ -140,3 +140,54 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .backRow { justify-content: flex-start; }
 #teams .roster { font-size: 12px; margin: 1px 0 2px; color: #cfd6df; }
 #teams .roster .ri { margin-right: 8px; white-space: nowrap; }
+/* v4.10: Settings screen */
+.titleBtns { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.titleBtns button { margin-top: 10px; }
+#soundHint { margin: 8px 0 0; font-size: 12px; }
+#soundHint.hidden { display: none; }
+.card.settings { min-width: 360px; text-align: left; }
+.card.settings h2 { text-align: center; }
+.settings label.slider { display: grid; grid-template-columns: 120px 1fr 48px; align-items: center; gap: 12px; margin: 14px 0; font-weight: 600; }
+.settings label.slider b { text-align: right; font-weight: 600; color: #f5a524; }
+.settings input[type=range] { width: 100%; accent-color: #f5a524; }
+.settings label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; cursor: pointer; }
+.settings input[type=checkbox] { width: 16px; height: 16px; accent-color: #f5a524; }
+.settings button { display: block; margin: 14px auto 0; }
+
+/* v4.10: a tidier setup. Labelled rows with segmented buttons, a team table with colour stripes, and a card that
+   scrolls inside small windows instead of running off the screen. */
+#title .card { width: min(660px, 94vw); max-width: none; max-height: 94vh; overflow-y: auto; box-sizing: border-box; }
+#setup { display: block; margin: 16px 0 4px; }
+.setupRow { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 10px; margin: 8px 0; }
+.rowLabel { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9aa6b6; text-align: right; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 0; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 3px; justify-self: start; }
+.card .seg button.segBtn { margin: 0; background: transparent; color: #cfd6df; border: 0; border-radius: 7px; padding: 6px 13px; font-size: 14px; font-weight: 600; transition: background .15s, color .15s; }
+.card .seg button.segBtn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.card .seg button.segBtn.on { background: #f5a524; color: #1b1f27; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+.blurb { text-align: left; margin: 0 0 4px 88px; font-size: 13px; min-height: 18px; }
+.moreRow { display: flex; align-items: center; gap: 10px; margin: 12px 0 0 88px; text-align: left; }
+.moreRow .gap { margin-left: 0; font-size: 12px; }
+.card .moreRow button { margin: 0; }
+.more { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+.teamRow { display: grid; grid-template-columns: 58px 150px 1fr 118px; align-items: center; gap: 10px; margin: 4px 0; padding: 5px 8px; border-radius: 9px; background: rgba(255,255,255,0.04); border-left: 4px solid transparent; }
+.teamRow.teamHead { background: none; border-left-color: transparent; padding-top: 0; padding-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7f8a99; }
+.teamLabel { width: auto; font-weight: 600; color: #cfd6df; }
+.teamName { width: 100%; box-sizing: border-box; border-width: 1px; border-radius: 7px; padding: 6px 9px; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.card .swatch { width: 22px; height: 22px; border: 2px solid rgba(0,0,0,0.25); transition: transform .12s; cursor: pointer; }
+.card .swatch:hover { transform: scale(1.15); }
+.card .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.35); transform: scale(1.1); }
+.card .swatch.taken { opacity: 0.3; }
+.card .teamRow button.strat { margin: 0; min-width: 0; width: 100%; background: rgba(255,255,255,0.08); color: #cfd6df; border-radius: 7px; padding: 6px 8px; font-size: 12px; font-weight: 600; }
+.card .teamRow button.strat:hover { background: rgba(255,255,255,0.14); color: #fff; }
+.more .setupRow { margin: 10px 0 0; }
+.backRow { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.card .backRow button { margin: 0; }
+@media (max-width: 620px) {
+  .setupRow { grid-template-columns: 1fr; gap: 4px; }
+  .rowLabel { text-align: left; }
+  .blurb, .moreRow { margin-left: 0; }
+  .teamRow { grid-template-columns: 52px 1fr 96px; }
+  .teamRow .swatches { grid-column: 1 / -1; }
+  .teamRow.teamHead { display: none; }
+}

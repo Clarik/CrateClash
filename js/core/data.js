@@ -129,7 +129,7 @@
    * and grows angrier after enrageAt so a raid always ends.
    */
   CC.BOSS_TEAM = 8;              // team id of the boss and its drones (never a real team)
-  CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11000, 3: 22000, 4: 52000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.05, dmg: 1.0 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720,
+  CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11500, 3: 22000, 4: 52000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.05, dmg: 1.0 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720,
     // v4.8 moves: picked at random every few seconds, each with about a second of warning
     moveGap: [3, 7], tell: 1, chargeSpeed: 13, chargeLen: 22, chargeDmg: 60, leapTime: 0.8, leapR: 5, leapDmg: 75,
     rainShells: 7, rainR: 2.6, rainDmg: 35, rainSpread: 7, rainGap: 0.18,

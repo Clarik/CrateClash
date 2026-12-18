@@ -10,7 +10,7 @@ The game screen starts **simple**: each team's name and base health at the top l
 
 A one-line **shortcut bar** along the bottom of the screen lists the main keys (on the simple screen just move, shoot, carry, build, build list and help), and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar. When you add a build to your list (keys 1 to 6) a short line says what that troop is and what it is good at, and the help panel lists all six.
 
-**Music:** quiet background music plays, made by the game itself (no music files): calm on the menus, a steady beat in battle and harder and faster while the Boss Raid boss is up. **U** turns it off and on, **M** silences every sound, and the volume (Off, Low or Normal) is under More options.
+**Music and Settings:** quiet background music plays, made by the game itself (no music files): calm on the menus, a steady beat in battle and harder and faster while the Boss Raid boss is up. Browsers only allow sound after your first click or key press, so the title screen says so until then, and any click starts it. The **⚙ Settings** button on the title screen (and on the pause screen) has sliders for the music and the sound effects and a box to mute everything; the game keeps them for next time, and **Back** or **Esc** returns. During a match **U** turns the music off and on and **M** mutes everything.
 
 | Key | Action |
 | --- | --- |
@@ -25,7 +25,7 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys (
 | Shift + 1 2 3 4 | Squad order: follow, defend, attack, gather (or click the order buttons) |
 | Mouse wheel | Zoom |
 | M | All sound on or off |
-| U | Music on or off (volume under More options) |
+| U | Music on or off (volumes in ⚙ Settings) |
 | H | Show or hide the help panel (how to play, every key, weapons, Boss Raid) |
 | K | Hide or show the shortcut bar |
 | P or Esc | Pause menu |
@@ -34,7 +34,7 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys (
 
 ## Before a match
 
-The title screen sets up the match, and the game remembers your choices. Up front you pick play or watch, the game, how many rivals and the map. Everything else sits under **More options** with sensible defaults, and while it is folded a short line beside it lists anything you changed (for example "AI hard · Disasters on"). The **◂ Back** button at the bottom of More options (or **Esc**) folds it away again.
+The title screen sets up the match, and the game remembers your choices. Up front, one labelled row each, you pick play or watch, the game, how many rivals and the map. Under More options the teams are a small table (name, colour, AI plan), each row striped in its team's colour, followed by the AI level, disasters and screen rows. In a small window the setup scrolls inside its card. Everything else sits under **More options** with sensible defaults, and while it is folded a short line beside it lists anything you changed (for example "AI hard · Disasters on"). The **◂ Back** button at the bottom of More options (or **Esc**) folds it away again.
 
 Up front:
 
@@ -112,7 +112,7 @@ Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, o
 - **What it does:** it hunts whoever has hurt it most lately, a unit, you or a base, with a dash of chance so you can never be sure who is next. A red marker hangs over its target, and the top bar and the feed say when it is hunting you. It walks around rocks, walls and bases (it is tall enough to wade the river, slowly), lobs mortar shells at its target and at the biggest crowd, and stomps anything close after a short wind-up: it crouches and a red circle appears on the ground, so step back.
 - **Surprise moves:** every 3 to 7 seconds, in no set order and never the same move three times running, it does one of these. Each shows a red warning on the ground for a second first, and the AI steps out once it notices. **Charge:** a red lane, then it rams down it, knocking aside anyone in the way, until it hits a wall or a base. **Leap:** it jumps onto its target and lands in the marked circle. **Roam:** it jumps somewhere new on the map. **Shell rain** (from two thirds of its health): a string of shells round its target, each landing a second after its circle shows.
 - **Phases:** below two thirds of its health it adds rocket salvos and starts calling scrap drones. Below one third it moves faster and calls drones more often. After 12 minutes it is enraged and attacks faster still.
-- **Health:** grows with the number of teams, a little faster than the count, because every extra team brings more guns and gives the fight more time: 11,000 with two teams, 22,000 with three and 52,000 with four on Normal. Easy and Hard change its health and damage.
+- **Health:** grows with the number of teams, a little faster than the count, because every extra team brings more guns and gives the fight more time: 11,500 with two teams, 22,000 with three and 52,000 with four on Normal. Easy and Hard change its health and damage.
 - **Friendly fire:** in a raid your bullets, shells, grenades and splash hurt your allies' units and bases, and theirs hurt yours. Your own squad is always safe. The AI allies hold fire and step sideways when an ally is in the line of fire or next to where a grenade or shell would land, but a unit walking into a blast still gets hit. The feed tells you when someone hits an ally, and the end screen counts the units knocked out by allies.
 - **Winning and losing:** you win when the boss falls and lose only when every base has fallen. If your base falls first, you lose your pad and your backup troopers, but you keep the units you have and fight on beside your allies (and if your squad is wiped out too, the camera follows the fight). AI teams that lose their base send everything they have left at the boss. A watched raid ends the same way.
 - **No stealing:** in a raid nobody takes crates from an ally's pad.
@@ -121,7 +121,7 @@ Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, o
 - **Roster:** the team panel shows what each team has right now, as a troop icon and a count (🪖 troopers, 💣 grenadiers, 🛡️ heavies, 🗼 turrets, 🚜 tanks); a type with none left drops out.
 - **Healing waits for the boss:** before the boss arrives only plain crates and armory weapons fall; repair kits start once it is in.
 
-In simulation on Normal with the v4.9 boss, AI-only raids were won 35 times in 40 with two teams, 13 in 20 with three and 14 in 20 with four (the v4.8 boss without the base smash: 37 in 40, 20 in 20 and 20 in 20). With two teams the boss usually falls a little over a minute after it arrives, so the smash rarely gets a chance. Earlier versions measured Easy as always won and Hard as won about half the time. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
+In simulation on Normal (v4.10), AI-only raids were won about 3 times in 4 with two teams (61 of 80, with the boss at 11,500 health; at 11,000 it was 64 of 80 and at 12,000 52 of 80), 13 in 20 with three and 14 in 20 with four. Before the base smash (v4.8) almost every raid was won. Earlier versions measured Easy as always won and Hard as won about half the time. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
 
 ## What a stack builds
 

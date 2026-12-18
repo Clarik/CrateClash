@@ -6,9 +6,33 @@
   function Sound() {
     this.ctx = null;
     this.muted = false;
-    try { this.muted = localStorage.getItem('crateclash.muted') === '1'; } catch (e) { /* file:// may block storage */ }
+    this.sfx = 1; // sound-effects volume, 0 to 1 (Settings)
+    try {
+      this.muted = localStorage.getItem('crateclash.muted') === '1';
+      var v = parseFloat(localStorage.getItem('crateclash.sfx'));
+      if (!isNaN(v)) this.sfx = Math.max(0, Math.min(1, v));
+    } catch (e) { /* file:// may block storage */ }
     this.last = {};
+    this.onUnlock = null;
   }
+
+  /** Sound-effects volume from 0 to 1, remembered between visits. */
+  Sound.prototype.setSfx = function (v) {
+    this.sfx = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.value = 0.35 * this.sfx;
+    try { localStorage.setItem('crateclash.sfx', String(this.sfx)); } catch (e) { /* ignore */ }
+  };
+
+  /** Mute everything (M or the Settings box), remembered between visits. */
+  Sound.prototype.setMuted = function (m) {
+    this.muted = !!m;
+    if (this.out) this.out.gain.value = this.muted ? 0 : 1;
+    try { localStorage.setItem('crateclash.muted', this.muted ? '1' : '0'); } catch (e) { /* ignore */ }
+    return this.muted;
+  };
+
+  /** True once the browser lets the game make sound (after the first click or key press). */
+  Sound.prototype.ready = function () { return !!this.ctx && this.ctx.state !== 'suspended'; };
 
   /** Browsers only allow audio after a click or key press. */
   Sound.prototype.unlock = function () {
@@ -16,16 +40,17 @@
     var AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
+    // out: everything (mute); master: sound effects (their volume); the music joins out on its own gain
+    this.out = this.ctx.createGain();
+    this.out.gain.value = this.muted ? 0 : 1;
+    this.out.connect(this.ctx.destination);
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.35;
-    this.master.connect(this.ctx.destination);
+    this.master.gain.value = 0.35 * this.sfx;
+    this.master.connect(this.out);
+    if (this.onUnlock) this.onUnlock();
   };
 
-  Sound.prototype.toggle = function () {
-    this.muted = !this.muted;
-    try { localStorage.setItem('crateclash.muted', this.muted ? '1' : '0'); } catch (e) { /* ignore */ }
-    return this.muted;
-  };
+  Sound.prototype.toggle = function () { return this.setMuted(!this.muted); };
 
   Sound.prototype.tone = function (freq, dur, type, vol, slide) {
     if (!this.ctx || this.muted) return;

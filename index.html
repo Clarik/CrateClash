@@ -52,7 +52,7 @@
         <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Switch to another squad member</td></tr>
         <tr><td><span class="key">1</span>–<span class="key">6</span> · <span class="key">~</span></td><td>Add a build to your build list (by crate count) · remove the first one</td></tr>
         <tr><td><span class="key">Shift</span>+<span class="key">1</span>–<span class="key">4</span></td><td>Squad order: follow, defend, attack, gather (or click the order buttons)</td></tr>
-        <tr><td>Wheel · <span class="key">M</span> · <span class="key">U</span></td><td>Zoom · all sound on/off · music on/off (music volume is under More options)</td></tr>
+        <tr><td>Wheel · <span class="key">M</span> · <span class="key">U</span></td><td>Zoom · all sound on/off · music on/off (volumes are in ⚙ Settings)</td></tr>
         <tr><td><span class="key">H</span> · <span class="key">K</span></td><td>This help · hide the key bar</td></tr>
         <tr><td><span class="key">P</span> or <span class="key">Esc</span></td><td>Pause</td></tr>
         <tr><td><span class="key">R</span> · <span class="key">T</span></td><td>Restart match · back to team setup (asks first)</td></tr>
@@ -89,7 +89,21 @@
       </div>
       <div id="setup" class="choice"></div>
       <button id="resetSetupBtn" class="ghost small">Reset setup to defaults</button>
-      <button id="startBtn"><span id="startText">Start</span> <span class="key">Enter</span></button>
+      <div class="titleBtns">
+        <button id="startBtn"><span id="startText">Start</span> <span class="key">Enter</span></button>
+        <button id="settingsBtn" class="ghost">⚙ Settings</button>
+      </div>
+      <p id="soundHint" class="dim small">♪ Click anywhere or press a key to turn on the music.</p>
+    </div>
+  </div>
+  <div id="settingsOv" class="overlay hidden">
+    <div class="card settings">
+      <h2>Settings</h2>
+      <label class="slider"><span>Music</span><input type="range" id="musicVol" min="0" max="100" step="5"><b id="musicVal"></b></label>
+      <label class="slider"><span>Sound effects</span><input type="range" id="sfxVol" min="0" max="100" step="5"><b id="sfxVal"></b></label>
+      <label class="check"><input type="checkbox" id="muteAll"> Mute all sound <span class="key">M</span></label>
+      <p class="dim small">During a match <span class="key">U</span> turns the music off and on, and <span class="key">M</span> mutes everything. Your settings are kept for next time.</p>
+      <button id="settingsBack">◂ Back <span class="key">Esc</span></button>
     </div>
   </div>
   <div id="pauseOv" class="overlay hidden">
@@ -98,6 +112,7 @@
       <button id="resumeBtn">Resume <span class="key">P</span></button>
       <button id="restartBtn" class="ghost">Restart match <span class="key">R</span></button>
       <button id="setupBtn" class="ghost">Team setup <span class="key">T</span></button>
+      <button id="pauseSettingsBtn" class="ghost">⚙ Settings</button>
     </div>
   </div>
   <div id="endOv" class="overlay hidden">

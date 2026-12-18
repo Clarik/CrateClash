@@ -28,20 +28,20 @@ test('troop hints: every build has a short description', () => {
   }
 });
 
-test('music: off, low and normal, U toggles back to the last level, and nothing breaks without audio', () => {
-  const store = {};
-  const sandbox = { localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } } };
+test('music: a volume from 0 to 1, U toggles back to the last volume, the old saved levels still load', () => {
+  const store = { 'crateclash.music': 'low' }; // how v4.9 saved it
+  const sandbox = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } } };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'ui', 'music.js'), 'utf8'), sandbox);
   const m = new sandbox.CC.Music({ ctx: null, muted: false });
-  assert.strictEqual(m.level, 'normal');
+  assert.strictEqual(m.vol, 0.5, 'v4.9 "low" loads as half volume');
   m.setMood('boss'); m.update(); // no audio yet: does nothing
-  m.setLevel('low');
-  assert.strictEqual(store['crateclash.music'], 'low');
+  m.setVolume(0.7);
+  assert.strictEqual(store['crateclash.music'], '0.7');
   assert.strictEqual(m.toggle(), false, 'U turns it off');
   assert.strictEqual(m.toggle(), true, 'and back on');
-  assert.strictEqual(m.level, 'low', 'at the level it had');
+  assert.strictEqual(m.vol, 0.7, 'at the volume it had');
   const m2 = new sandbox.CC.Music({ ctx: null, muted: false });
-  assert.strictEqual(m2.level, 'low', 'the level is remembered');
+  assert.strictEqual(m2.vol, 0.7, 'the volume is remembered');
 });
