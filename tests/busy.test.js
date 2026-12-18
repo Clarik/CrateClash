@@ -83,6 +83,6 @@ test('Follow keeps about a fifth of your squad fetching crates', () => {
   assert.strictEqual(g2, 2, '9-10 squadmates: two keep fetching');
 });
 
-test('carrying a crate slows you by 30%', () => {
-  assert.strictEqual(CC.CARRY_SLOW, 0.7);
+test('carrying a crate slows you by 20%', () => {
+  assert.strictEqual(CC.CARRY_SLOW, 0.8);
 });

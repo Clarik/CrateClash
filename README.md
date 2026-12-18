@@ -141,8 +141,8 @@ A pad holds up to 6 crates and a team can have up to 10 mobile units. You can st
 - A team is out only when its base is destroyed. Your squad dying is not the end, but losing your base is.
 - Your squad mates follow your order. Gather is the default: they collect crates and stack them on your pad, and rush home to defend when enemies get close. They build what is on your build list; anything else is yours to build with B, and a full pad builds itself.
 - **Follow** keeps about a fifth of your squad (at least one, once you have two or more) fetching crates, so your pad still fills while the rest walk with you.
-- **Nobody stands around.** A unit with nothing to shoot and no crate to fetch walks beside a squadmate who is out carrying crates on your side of the field, or walks a slow beat around the base. Tanks always look for a crate carrier to guard first. When raiders reach the base, guards drop that and hold the base. With everyone busy, AI duels got a little shorter, about 6 minutes on average instead of 7, and the team that fell behind still came back about 1 in 8 times (144 duels).
-- **Carrying a crate** makes anyone, you included, 30% slower, so a carrier is easier to catch.
+- **Nobody stands around.** A unit with nothing to shoot and no crate to fetch walks beside a squadmate who is out carrying crates on your side of the field, or walks a slow beat around the base. Tanks always look for a crate carrier to guard first. When raiders reach the base, guards drop that and hold the base. With everyone busy, AI duels got a little shorter, about 6.5 minutes on average instead of 7, and the team that fell behind still came back about 1 in 8 times (144 duels).
+- **Carrying a crate** makes anyone, you included, 20% slower, so a carrier is easier to catch.
 - Shots are fast but not instant. AI gunners aim only part of the way ahead of a moving target (more on Hard, less on Easy), so a unit that keeps moving or steps aside when it sees a shot coming takes far fewer hits than one standing still.
 - Units resting near their own base heal once they haven't been hit for 3 seconds.
 
