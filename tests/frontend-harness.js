@@ -100,6 +100,15 @@ if (process.argv[4] === 'setup') {
   moreRow.children[0].fire('click');
   opts.children[7].fire('click');
   if (!document.getElementById('hud').classList.contains('simple')) throw new Error('Simple should switch the screen back');
+  // v4.9: a Back button at the bottom of More options, and Esc, fold it away again
+  var backRow = more.children[more.children.length - 1];
+  if (!/Back/.test(backRow.children[0].textContent)) throw new Error('More options should end with a Back button: ' + backRow.children[0].textContent);
+  backRow.children[0].fire('click');
+  if (!more.classList.contains('hidden')) throw new Error('Back should fold More options');
+  moreRow.children[0].fire('click');
+  key('Escape', true); key('Escape', false);
+  if (!more.classList.contains('hidden')) throw new Error('Esc should fold More options');
+  if (!hidden('pauseOv')) throw new Error('Esc on the title screen should not pause');
   console.log('setup ' + store['crateclash.setup']);
 }
 if (preset && /raid/.test(preset[1])) {

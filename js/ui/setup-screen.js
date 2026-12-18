@@ -115,7 +115,14 @@
     this.more.appendChild(opts);
     // the page's reset button moves in here too
     var reset = typeof document !== 'undefined' && document.getElementById ? document.getElementById('resetSetupBtn') : null;
-    if (reset) { var wrap = node('div', 'setupOpts'); wrap.appendChild(reset); this.more.appendChild(wrap); }
+    var wrap = node('div', 'setupOpts backRow');
+    // a way back from the long list of options, at the bottom where you finish reading (Esc does the same)
+    this.backBtn = node('button', 'small', '◂ Back');
+    this.backBtn.title = 'Fold the extra options away and go back to the main setup (Esc).';
+    this.backBtn.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); self.closeMore(); });
+    wrap.appendChild(this.backBtn);
+    if (reset) wrap.appendChild(reset);
+    this.more.appendChild(wrap);
     this.show();
   };
 
@@ -223,9 +230,36 @@
     var keys = ['easy', 'normal', 'hard'];
     this.diffBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.difficulty); });
     this.hudBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'simple' : 'detailed') === s.hud); });
+    if (this.musicBtns) { var lv = this.music.level; this.musicBtns.forEach(function (b, k) { b.classList.toggle('on', ['off', 'low', 'normal'][k] === lv); }); }
     this.more.classList.toggle('hidden', !this.moreOpen);
     this.moreBtn.textContent = this.moreOpen ? 'Fewer options ▴' : 'More options ▾';
     this.moreSummary.textContent = this.moreOpen ? '' : CC.setupChanges(s).join(' · ');
+  };
+
+  /** Music volume buttons (Off, Low, Normal) in More options; they act at once and are remembered. */
+  SetupScreen.prototype.addMusic = function (music) {
+    var self = this;
+    this.music = music;
+    var row = node('div', 'setupOpts');
+    row.appendChild(node('span', 'dim', 'Music:'));
+    this.musicBtns = [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal']].map(function (m) {
+      var b = node('button', 'ghost', m[1]);
+      b.title = 'Background music, made in the game. U turns it off and on during a match; M silences every sound.';
+      b.addEventListener('click', function (e) { if (e && e.currentTarget) e.currentTarget.blur(); music.setLevel(m[0]); self.show(); });
+      row.appendChild(b);
+      return b;
+    });
+    this.more.insertBefore ? this.more.insertBefore(row, this.backBtn.parentNode) : this.more.appendChild(row);
+    this.show();
+  };
+
+  /** Fold More options away again and bring the top of the setup back into view. True if it was open. */
+  SetupScreen.prototype.closeMore = function () {
+    if (!this.moreOpen) return false;
+    this.moreOpen = false;
+    this.show();
+    if (this.moreBtn && this.moreBtn.scrollIntoView) this.moreBtn.scrollIntoView({ block: 'nearest' });
+    return true;
   };
 
   /** What a setup changes from the defaults, in a few words each, shown beside More options while it is folded. */

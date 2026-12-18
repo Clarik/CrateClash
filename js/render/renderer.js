@@ -626,7 +626,7 @@
           if (e.kind === 'charge') this.spawnLane(e.x, e.z, e.dx, e.dz, e.len, e.w, e.t);
           else this.spawnWarning(e.x, e.z, e.r, e.t);
           break;
-        case 'bossBlast': this.spawnExplosion(e.x, e.z, e.r * 0.7); this.spawnRing(e.x, e.z, 0xff7a3d, e.r * 1.1); this.shake = Math.max(this.shake || 0, e.kind === 'leap' ? 0.6 : 0.25); break;
+        case 'bossBlast': this.spawnExplosion(e.x, e.z, e.r * 0.7); this.spawnRing(e.x, e.z, 0xff7a3d, e.r * 1.1); this.shake = Math.max(this.shake || 0, e.kind === 'leap' || e.kind === 'smash' ? 0.6 : 0.25); break;
         case 'bossCrash': this.spawnRing(e.x, e.z, 0x3a2e22, 4); this.shake = Math.max(this.shake || 0, 0.4); break;
         case 'boltWarn': this.spawnWarning(e.x, e.z, e.r, e.t, 0xffe14d); break;
         case 'bolt': this.spawnBolt(e.x, e.z, e.r); break;

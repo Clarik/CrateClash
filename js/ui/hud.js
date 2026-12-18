@@ -152,10 +152,10 @@
     this.noticeEl.classList.remove('show');
   };
 
-  Hud.prototype.notice = function (text) {
+  Hud.prototype.notice = function (text, secs) {
     this.noticeEl.textContent = text;
     this.noticeEl.classList.add('show');
-    this.noticeT = 1.6;
+    this.noticeT = secs || 1.6;
   };
 
   /** A line in the message list. Minor lines (what other teams are up to) only show on the detailed screen or when watching. */
@@ -206,6 +206,12 @@
           else this.log(esc(CC.BOSS.name) + ' turns on ' + teamTag(world.teams[e.team]) + (mine ? ': <b class="warn">your base!</b>' : "'s base"));
           break;
         }
+        case 'bossTell':
+          if (e.kind === 'smash') {
+            if (e.team === 0 && !this.watching) { this.log('<b class="warn">' + esc(CC.BOSS.name) + ' leaps at your base!</b>'); this.notice('The ' + CC.BOSS.name + ' is leaping at your base'); }
+            else this.log(esc(CC.BOSS.name) + ' leaps at ' + teamTag(world.teams[e.team]) + "'s base", true);
+          }
+          break;
         case 'bossMove':
           if (e.kind === 'charge') this.log(esc(CC.BOSS.name) + ' gets ready to charge', true);
           else if (e.kind === 'leap' || e.kind === 'roam') this.log(esc(CC.BOSS.name) + ' crouches to leap', true);
@@ -243,7 +249,7 @@
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
         case 'queue':
           if (e.team === 0 && !this.watching) {
-            if (e.added) this.notice('Build list: + ' + CC.RECIPES[e.added].name + ' (' + e.added + ')');
+            if (e.added) this.notice('Build list: + ' + CC.RECIPES[e.added].name + ' (' + e.added + '). ' + CC.RECIPES[e.added].blurb, 3.5);
             else if (e.removed) this.notice('Build list: removed ' + CC.RECIPES[e.removed].name);
             else if (e.done) this.log('Your squad built the ' + esc(CC.RECIPES[e.done].name) + ' from your list');
           }
@@ -333,7 +339,7 @@
       return '<div class="team' + (t.alive ? '' : ' out') + '">' +
         '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
         '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : (raid && units ? 'base down · ' + units + ' units' : 'out')) + '</span></div>' +
-        (sub ? '<div class="sub">' + sub + '</div>' : '') +
+        (sub ? '<div class="sub">' + sub + '</div>' : '') + roster(world, t) +
         '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
     }).join('');
   };
@@ -347,6 +353,19 @@
   }
 
   /** One team on the simple screen: name, one short fact and its base health. */
+  // Boss Raid roster: what each allied team has right now, as icon : count; a type with none left drops out
+  var ROSTER = [['trooper', '🪖'], ['grenadier', '💣'], ['heavy', '🛡️'], ['turret', '🗼'], ['tank', '🚜']];
+  function roster(world, t) {
+    if (!world.raid) return '';
+    var count = {};
+    world.teamUnits(t.id, true).forEach(function (u) { count[u.type] = (count[u.type] || 0) + 1; });
+    var html = ROSTER.filter(function (r) { return count[r[0]] > 0; }).map(function (r) {
+      return '<span class="ri" title="' + CC.UNIT_TYPES[r[0]].name + '">' + r[1] + ' ' + count[r[0]] + '</span>';
+    }).join('');
+    return '<div class="roster">' + (html || '<span class="dim">no troops</span>') + '</div>';
+  }
+  CC.rosterHtml = roster;
+
   function simpleTeam(world, t) {
     var units = world.teamUnits(t.id, true).length, right;
     if (world.endless) right = t.hq.hp <= 0 ? 'back in ' + Math.ceil(t.downT) + ' s' : (t.shieldT > 0 ? 'shielded' : t.stats.kills + ' KOs');
@@ -355,7 +374,7 @@
     var frac = t.alive ? Math.max(0, t.hq.hp / t.hq.maxHp) : 0;
     return '<div class="team' + (t.alive || (world.raid && units) ? '' : ' out') + '">' +
       '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
-      '<span class="right">' + right + '</span></div>' +
+      '<span class="right">' + right + '</span></div>' + roster(world, t) +
       '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
   }
 
@@ -396,13 +415,13 @@
       (onPad ? ' <span class="key">B</span> build now' : ' (stand on it, press B)');
     var strip = '';
     for (var k = 1; k <= CC.MAX_STACK; k++) {
-      strip += '<span class="recipe' + (k === n ? ' on' : '') + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
+      strip += '<span class="recipe' + (k === n ? ' on' : '') + '" title="' + esc(CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
     }
     // your build list: a squadmate builds the first item as soon as the pad has that many crates
     var q = team.buildQueue || [];
     var list = q.length ? q.map(function (k, i) {
       var why = i === 0 ? world.buildBlocked(team, k) : null;
-      return '<span class="qi' + (i === 0 ? ' next' : '') + (why ? ' wait' : '') + '"' + (why ? ' title="' + esc(why) + '"' : '') + '><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
+      return '<span class="qi' + (i === 0 ? ' next' : '') + (why ? ' wait' : '') + '" title="' + esc(why || CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
     }).join('') + (simple ? '' : ' <span class="qhint"><span class="key">~</span> remove first</span>') :
       (simple ? '<span class="qhint">empty (<span class="key">1</span>-<span class="key">6</span> to add)</span>' :
         '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">6</span> to add (a full pad gets built anyway)</span>');

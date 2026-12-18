@@ -7,6 +7,7 @@
   var canvas = document.getElementById('game');
   var renderer = new CC.Renderer(canvas);
   var sound = new CC.Sound();
+  var music = new CC.Music(sound);
   var spec = new CC.Spectator();
   var hud = new CC.Hud(function (order) { if (world) world.setSquadOrder(order); }, function (sp) {
     if (sp === 'hold') spec.toggleHold(); else spec.setSpeed(Number(sp));
@@ -21,6 +22,15 @@
   var pauseOv = document.getElementById('pauseOv');
   var endOv = document.getElementById('endOv');
   var hints = document.getElementById('hints');
+  // what each build gives you, from the one list in data.js: the help panel's list and hover hints on the title screen
+  (function () {
+    var list = document.getElementById('troopList');
+    var html = '';
+    for (var k = 1; k <= CC.MAX_STACK; k++) html += '<li><b>' + k + '</b> ' + CC.RECIPES[k].name + ': ' + CC.RECIPES[k].blurb + '</li>';
+    if (list) list.innerHTML = html;
+    var cards = document.querySelectorAll ? document.querySelectorAll('.recipes div') : [];
+    Array.prototype.forEach.call(cards, function (d, i) { if (CC.RECIPES[i + 1]) d.title = CC.RECIPES[i + 1].blurb; });
+  })();
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; }
 
@@ -35,6 +45,7 @@
     showStartText();
     if (!started) newGame(); // the arena behind the title shows the new colours
   });
+  setupScreen.addMusic(music);
   function showStartText() { document.getElementById('startText').textContent = setup.mode === 'watch' ? 'Watch' : 'Start'; }
   showStartText();
 
@@ -166,7 +177,12 @@
       store('crateclash.keybar', keyBarOn ? 'shown' : 'hidden');
       hud.notice(keyBarOn ? 'Key bar on (K to hide)' : 'Key bar hidden (K to show)');
     },
-    pause: function () { if (answer(false)) return; if (!started) return; setPaused(!paused); },
+    pause: function () {
+      if (answer(false)) return;
+      // Esc on the title screen backs out of More options
+      if (!started || !title.classList.contains('hidden')) { setupScreen.closeMore(); return; }
+      setPaused(!paused);
+    },
     restart: function () { if (!confirmYes) askRestart(); },
     toSetup: function () { if (!confirmYes) askSetup(); },
     start: function () { if (answer(true)) return; if (!started || ended) start(); },
@@ -180,6 +196,11 @@
     if (e.key.toLowerCase() === 'm') {
       var muted = sound.toggle();
       hud.notice(muted ? 'Sound off' : 'Sound on');
+    }
+    if (e.key.toLowerCase() === 'u') {
+      var on = music.toggle();
+      setupScreen.show();
+      hud.notice(on ? 'Music on (U to turn off)' : 'Music off (U to turn on)');
     }
   });
   canvas.addEventListener('mousedown', function () { sound.unlock(); });
@@ -285,6 +306,9 @@
     renderer.sync(world, dt, started && !watching ? aim : null);
     hud.update(world, dt);
     if (watching) hud.drawWatch(world, spec);
+    // calm on the menus and when paused, a beat in battle, harder while the raid boss is up
+    music.setMood(!started || paused || ended ? 'menu' : (world.raid && world.boss && world.boss.alive ? 'boss' : 'battle'));
+    music.update();
     requestAnimationFrame(frame);
   }
 

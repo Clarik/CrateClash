@@ -214,8 +214,14 @@
     s.enemies.forEach(function (en) {
       var hurt = b.style.flank ? (0.25 + en.hqFrac * 0.75) : (0.45 + en.hqFrac * 0.55);
       var score = (en.defense + 25) * hurt * (0.7 + en.dist / 100) * world.rng.range(0.9, 1.1);
-      if (en.isPlayer) score *= 0.95;
       if (en.id === leader) score *= 0.7;
+      // free-for-all: a base another team is already attacking looks less tempting, so rivals don't all pile
+      // onto one team (usually you, whose squad is out with you) and fight each other too; a runaway leader is the exception
+      else {
+        world.teams.forEach(function (o) {
+          if (o.id !== team.id && o.id !== en.id && o.alive && o.brain && o.brain.mode === 'attack' && o.brain.attackTeam === en.id) score *= CC.AGGRO.pileOn;
+        });
+      }
       if (score < bestScore) { bestScore = score; best = en; }
     });
     return best ? best.id : null;
@@ -755,8 +761,41 @@
    * other guard walk beside a squadmate carrying crates on our side of the field; the rest walk a
    * slow beat around the base, ready to turn on anyone who comes close.
    */
+  /**
+   * A carrier was hit. After CC.CARRIER_FIGHT.hits hits in a few seconds, or a quarter of its health lost since it
+   * picked the crate up, it drops the crate and fights back, then goes back for the crate.
+   * Close to its own pad it carries on and delivers instead.
+   */
+  AI.carrierHit = function (world, u, amount) {
+    var cf = CC.CARRIER_FIGHT, c = u.carrying;
+    if (!c) return;
+    if (u.carryFrom !== c.id) { u.carryFrom = c.id; u.carryHits = []; u.carryHurt = 0; }
+    u.carryHits = u.carryHits.filter(function (t) { return world.time - t <= cf.secs; });
+    u.carryHits.push(world.time);
+    u.carryHurt += amount;
+    if (u.carryHits.length < cf.hits && u.carryHurt < u.maxHp * cf.hurt) return;
+    var pad = world.teams[u.team].pad;
+    if (CC.dist(u.x, u.z, pad.x, pad.z) <= pad.r + cf.nearPad) return;
+    if (world.padAt(u.x, u.z)) return; // never drop it onto someone else's pad
+    world.tryDrop(u);
+    u.carryFrom = null;
+    u.fightBackUntil = world.time + cf.fightFor;
+    u.crateTarget = c.state === 'ground' ? c : null;
+    u.moveTo = null;
+    world.emit('carrierFights', { unit: u.id, team: u.team, x: u.x, z: u.z });
+  };
+
   AI.guardDuty = function (world, u) {
     var team = world.teams[u.team];
+    // Boss Raid: with the boss up there is only one enemy worth guarding against, so spare hands go and fight it
+    var boss = world.raid && world.boss;
+    if (boss && boss.alive) {
+      u.escorting = null;
+      if (engage(world, u, 12)) return 'fight';
+      var wr = CC.WEAPONS[u.weapon] || CC.WEAPONS.blaster;
+      world.setMove(u, boss.x, boss.z, Math.max(CC.BOSS.stompRange + 1.5, (wr.range || 10) * 0.7));
+      return 'boss';
+    }
     var spot = defendSlot(world, u);
     var escortOk = u.type === 'tank' || u.id % 2 === 0;
     var c = escortOk ? escortFor(world, u) : null;
@@ -924,6 +963,11 @@
         return;
       }
       case 'gather': {
+        // just dropped a crate under fire: fight back first, then go back for the crate
+        if (u.fightBackUntil > world.time && !u.carrying) {
+          if (engage(world, u, 14)) return;
+          u.fightBackUntil = 0;
+        }
         if (u.carrying) {
           d = CC.dist(u.x, u.z, pad.x, pad.z);
           if (d <= pad.r - 0.4) {

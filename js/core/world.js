@@ -360,7 +360,9 @@
       if (!ok) continue;
       if (!kind) {
         var roll = this.rng.next();
-        kind = roll < CC.REPAIR_CHANCE && !this.overtime ? 'repair' : (roll < CC.REPAIR_CHANCE + CC.ARMORY_CHANCE ? 'armory' : 'normal');
+        // no repair kits in overtime, nor in Boss Raid before the boss arrives (crates and weapons only until then)
+        var kits = !this.overtime && !(this.raid && !this.boss);
+        kind = roll < CC.REPAIR_CHANCE && kits ? 'repair' : (roll < CC.REPAIR_CHANCE + CC.ARMORY_CHANCE ? 'armory' : 'normal');
       }
       var crate = { id: this.nextId++, kind: kind, x: x, y: CC.CRATE_DROP_HEIGHT, z: z, state: 'falling', vy: -CC.CRATE_FALL_SPEED, carrier: null, padTeam: null };
       this.crates.push(crate);
@@ -1045,7 +1047,9 @@
     u.hp -= amount;
     u.hurtT = this.time;
     u.flash = 0.15;
-    if (u.hp <= 0) this.killUnit(u, byTeam, src);
+    if (u.hp <= 0) { this.killUnit(u, byTeam, src); return; }
+    // an AI crate carrier that keeps getting hit drops the crate and fights back (see AI.carrierHit)
+    if (u.carrying && CC.AI && !this.noAI && byTeam != null && this.hostile(u.team, byTeam) && !this.isPlayerControlled(u)) CC.AI.carrierHit(this, u, amount);
   };
 
   World.prototype.damageHq = function (team, amount, byTeam, weapon) {

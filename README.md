@@ -8,7 +8,9 @@ Double-click `index.html`. No install, no server and no internet connection are 
 
 The game screen starts **simple**: each team's name and base health at the top left, a small map at the top right, your unit (health, gun, squad order) at the bottom left, and your pad and build list at the bottom. Only messages about you show. Pick **Screen: Detailed** under More options to bring back team plans and scores, the order buttons, the crate recipe strip, the bigger map and every message.
 
-A one-line **shortcut bar** along the bottom of the screen lists the main keys (on the simple screen just move, shoot, carry, build, build list and help), and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar.
+A one-line **shortcut bar** along the bottom of the screen lists the main keys (on the simple screen just move, shoot, carry, build, build list and help), and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar. When you add a build to your list (keys 1 to 6) a short line says what that troop is and what it is good at, and the help panel lists all six.
+
+**Music:** quiet background music plays, made by the game itself (no music files): calm on the menus, a steady beat in battle and harder and faster while the Boss Raid boss is up. **U** turns it off and on, **M** silences every sound, and the volume (Off, Low or Normal) is under More options.
 
 | Key | Action |
 | --- | --- |
@@ -22,7 +24,8 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys (
 | ~ (the key left of 1) | Take the first build off your build list |
 | Shift + 1 2 3 4 | Squad order: follow, defend, attack, gather (or click the order buttons) |
 | Mouse wheel | Zoom |
-| M | Sound on or off |
+| M | All sound on or off |
+| U | Music on or off (volume under More options) |
 | H | Show or hide the help panel (how to play, every key, weapons, Boss Raid) |
 | K | Hide or show the shortcut bar |
 | P or Esc | Pause menu |
@@ -31,7 +34,7 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys (
 
 ## Before a match
 
-The title screen sets up the match, and the game remembers your choices. Up front you pick play or watch, the game, how many rivals and the map. Everything else sits under **More options** with sensible defaults, and while it is folded a short line beside it lists anything you changed (for example "AI hard · Disasters on").
+The title screen sets up the match, and the game remembers your choices. Up front you pick play or watch, the game, how many rivals and the map. Everything else sits under **More options** with sensible defaults, and while it is folded a short line beside it lists anything you changed (for example "AI hard · Disasters on"). The **◂ Back** button at the bottom of More options (or **Esc**) folds it away again.
 
 Up front:
 
@@ -113,8 +116,12 @@ Pick **Boss Raid** on the title screen. You and the AI teams (your **Allies**, o
 - **Friendly fire:** in a raid your bullets, shells, grenades and splash hurt your allies' units and bases, and theirs hurt yours. Your own squad is always safe. The AI allies hold fire and step sideways when an ally is in the line of fire or next to where a grenade or shell would land, but a unit walking into a blast still gets hit. The feed tells you when someone hits an ally, and the end screen counts the units knocked out by allies.
 - **Winning and losing:** you win when the boss falls and lose only when every base has fallen. If your base falls first, you lose your pad and your backup troopers, but you keep the units you have and fight on beside your allies (and if your squad is wiped out too, the camera follows the fight). AI teams that lose their base send everything they have left at the boss. A watched raid ends the same way.
 - **No stealing:** in a raid nobody takes crates from an ally's pad.
+- **Base smash and boredom:** if nobody has hurt it for 10 seconds it loses interest in the troops and turns on a base. And as one of its surprise moves it leaps at a base: a red circle marks where it will land, a second ahead, and the landing takes a big bite out of that base. This is how a raid can be lost: chasing troops alone it would rarely reach a base.
+- **Everyone joins in:** once the boss is up, units with nothing else to do (no crate to fetch) go and fight it instead of walking around the base.
+- **Roster:** the team panel shows what each team has right now, as a troop icon and a count (🪖 troopers, 💣 grenadiers, 🛡️ heavies, 🗼 turrets, 🚜 tanks); a type with none left drops out.
+- **Healing waits for the boss:** before the boss arrives only plain crates and armory weapons fall; repair kits start once it is in.
 
-In simulation on Normal with the v4.8 boss, AI-only raids were won 37 times in 40 with two teams and 20 times in 20 with three and with four (the v4.7 boss, which only went after bases: 19 in 20 each). Earlier versions measured Easy as always won and Hard as won about half the time. A raid usually lasts about four minutes. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
+In simulation on Normal with the v4.9 boss, AI-only raids were won 35 times in 40 with two teams, 13 in 20 with three and 14 in 20 with four (the v4.8 boss without the base smash: 37 in 40, 20 in 20 and 20 in 20). With two teams the boss usually falls a little over a minute after it arrives, so the smash rarely gets a chance. Earlier versions measured Easy as always won and Hard as won about half the time. With the AI's care about friendly fire, allies cause about 4 to 9 percent of the units lost in a raid (more with four teams crowding the boss); without it, closer to a quarter.
 
 ## What a stack builds
 
@@ -141,7 +148,7 @@ A pad holds up to 6 crates and a team can have up to 10 mobile units. You can st
 - A team is out only when its base is destroyed. Your squad dying is not the end, but losing your base is.
 - Your squad mates follow your order. Gather is the default: they collect crates and stack them on your pad, and rush home to defend when enemies get close. They build what is on your build list; anything else is yours to build with B, and a full pad builds itself.
 - **Follow** keeps about a fifth of your squad (at least one, once you have two or more) fetching crates, so your pad still fills while the rest walk with you.
-- **Nobody stands around.** A unit with nothing to shoot and no crate to fetch walks beside a squadmate who is out carrying crates on your side of the field, or walks a slow beat around the base. Tanks always look for a crate carrier to guard first. When raiders reach the base, guards drop that and hold the base. With everyone busy, AI duels got a little shorter, about 6.5 minutes on average instead of 7, and the team that fell behind still came back about 1 in 8 times (144 duels).
+- **Nobody stands around.** A unit with nothing to shoot and no crate to fetch walks beside a squadmate who is out carrying crates on your side of the field, or walks a slow beat around the base. Tanks always look for a crate carrier to guard first. When raiders reach the base, guards drop that and hold the base. With everyone busy and carriers fighting back, AI duels last about 7 minutes on average (6.8) and the team that fell behind still comes back about 1 in 8 times (144 duels).
 - **Carrying a crate** makes anyone, you included, 20% slower, so a carrier is easier to catch.
 - Shots are fast but not instant. AI gunners aim only part of the way ahead of a moving target (more on Hard, less on Easy), so a unit that keeps moving or steps aside when it sees a shot coming takes far fewer hits than one standing still.
 - Units resting near their own base heal once they haven't been hit for 3 seconds.
@@ -167,7 +174,7 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 
 ## Special crates
 
-- **Repair kit** (white with a green cross): drop it on your own pad to repair your base and heal nearby units. On an enemy pad it is just a crate.
+- **Repair kit** (white with a green cross): drop it on your own pad to repair your base and heal nearby units. On an enemy pad it is just a crate. In Boss Raid no repair kits fall until the boss arrives: only plain and armory crates.
 - **Armory crate** (steel with yellow stripes): picking it up hands that unit a Long Rifle, a Scattergun, a Sword or a Slam Hammer, with limited ammo or swings.
 
 ## Terrain
@@ -180,7 +187,8 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 
 The rivals size up the battlefield every few moments and decide what to do:
 
-- **Gather, defend or attack:** they compare their army with each enemy's defence and attack once they outgun the target, picking whoever is weakest, most damaged or closest. A wave gathers at a rally point before it pushes in.
+- **Gather, defend or attack:** they compare their army with each enemy's defence and attack once they outgun the target, picking whoever is weakest, most damaged or closest. A wave gathers at a rally point before it pushes in. With three or four teams, a base that another rival is already attacking looks less tempting, so the rivals don't all pile onto one team; they gang up only on a runaway leader. Nothing in the AI picks you out as the player: in simulated 1 vs 2 matches the two rivals sent about 85% of their attacks at each other, whether your squad stayed home or followed you out.
+- **Carriers fight back:** an AI unit carrying a crate that is hit 3 times in 4 seconds, or loses a quarter of its health, drops the crate, fights back and then goes back for it. Within a few steps of its own pad it finishes the delivery instead. Your own unit never drops a crate by itself.
 - **Call off:** a wave falls back when it is losing the fight, when too few of it are left, or when its own base is under attack.
 - **Defend:** raiders near the base pull the nearest fighters home, sized to the threat.
 - **Counter-build:** they build rockets and tanks against armour, heavies against swarms of troopers, and turrets when their base keeps getting raided.
@@ -211,7 +219,7 @@ node --test
 - `js/core` holds the game rules with no browser code: data tables, team setup, terrain, pathfinding, the world simulation, disasters (`disaster.js`), the AI and the Boss Raid boss (`boss.js`).
 - `js/render` draws the scene with Three.js.
 - `js/core/maps.js` holds the four environments.
-- `js/ui` handles input, the HUD, the setup screen, the watch-mode camera, the shortcut bar and tips (`tips.js`, no DOM so tests run it) and sound.
+- `js/ui` handles input, the HUD, the setup screen, the watch-mode camera, the shortcut bar and tips (`tips.js`, no DOM so tests run it), sound and the background music (`music.js`).
 - `js/main.js` ties it together with a fixed 60 Hz update loop.
 
 Three.js is MIT licensed; its license is in `js/vendor/three.LICENSE`.

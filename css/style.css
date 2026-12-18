@@ -134,3 +134,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .more { margin-top: 4px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); }
 .more.hidden { display: none; }
 .rank { color: #facc15; font-weight: 800; letter-spacing: -1px; }
+.troops { margin: 4px 0 8px; padding-left: 0; list-style: none; font-size: 13px; }
+.troops li { margin: 2px 0; }
+.troops b { color: #f5a524; margin-right: 4px; }
+.backRow { justify-content: flex-start; }
+#teams .roster { font-size: 12px; margin: 1px 0 2px; color: #cfd6df; }
+#teams .roster .ri { margin-right: 8px; white-space: nowrap; }

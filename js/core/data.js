@@ -19,7 +19,10 @@
   CC.HOME_CRATES = 2;
   CC.CRATE_ZONE = 27;         // crates land within this radius of the center
   CC.CARRY_SLOW = 0.8;        // carrying a crate: 20% slower
-  CC.FOLLOW_KEEP = 0.2;       // share of your squad that keeps fetching crates while the rest follow you
+  CC.FOLLOW_KEEP = 0.2;
+  // an AI carrier drops its crate and fights back after this many hits in `secs` seconds, or after losing
+  // this share of its health while carrying; not within `nearPad` of its own pad, where it finishes the delivery
+  CC.CARRIER_FIGHT = { hits: 3, secs: 4, hurt: 0.25, nearPad: 4, fightFor: 8 };       // share of your squad that keeps fetching crates while the rest follow you
   CC.MOBILE_CAP = 10;         // mobile units per team
   CC.TURRET_CAP = 3;
   CC.BUILD_COOLDOWN = 1.0;
@@ -38,7 +41,7 @@
   CC.ENDLESS = { downTime: 20, backupCd: 20, backup: ['trooper', 'trooper'], unitCap: 20, shield: 15 };
   // how hard every AI squad (yours included) fights: earlier and bolder waves, a wider eye for enemies,
   // fewer called-off attacks, and later retreats to heal
-  CC.AGGRO = { firstAttack: 0.7, edge: 0.8, regroup: 8, rallyMax: 10, giveUp: 0.45, engage: 1.3, retreatAt: 0.75 };
+  CC.AGGRO = { firstAttack: 0.7, edge: 0.8, regroup: 8, rallyMax: 10, giveUp: 0.45, engage: 1.3, retreatAt: 0.75, pileOn: 1.6 };
   CC.AI_ATTACK_AFTER = 100;   // AI teams do not launch attacks before this time (Normal; see DIFFICULTY.firstAttack)
   CC.START_UNITS = 4;
   CC.OVERTIME = 600;          // watched matches: after 10 minutes every base crumbles ...
@@ -129,7 +132,9 @@
   CC.BOSS = { name: 'Junk Titan', color: 0x6b6f78, css: '#ff7a3d', hpByTeams: { 1: 7000, 2: 11000, 3: 22000, 4: 52000 }, levels: { easy: { hp: 0.85, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, hard: { hp: 1.05, dmg: 1.0 } }, arriveAt: 75, phases: [0.66, 0.33], stompRange: 6, stompDmg: 120, stompWindup: 1.1, stompCd: 5, salvoCd: 7, salvoRockets: 6, drones: 2, dronesPerTeam: 1, droneCap: 10, droneEvery: 25, enrageAt: 720,
     // v4.8 moves: picked at random every few seconds, each with about a second of warning
     moveGap: [3, 7], tell: 1, chargeSpeed: 13, chargeLen: 22, chargeDmg: 60, leapTime: 0.8, leapR: 5, leapDmg: 75,
-    rainShells: 7, rainR: 2.6, rainDmg: 35, rainSpread: 7, rainGap: 0.18 };
+    rainShells: 7, rainR: 2.6, rainDmg: 35, rainSpread: 7, rainGap: 0.18,
+    // v4.9: left alone for boredAfter seconds it turns on a base; and now and then it leaps onto one (a base smash)
+    boredAfter: 10, smashR: 5.5, smashDmg: 70, smashBaseDmg: 350, smashWeight: 2, smashWeightBase: 4 };
 
   /** What a stack of N crates on your pad builds when you press Build. */
   /**
@@ -139,13 +144,14 @@
    */
   CC.VETERAN = { kills: [2, 5, 10], bonus: 0.15, maxCrates: 4 };
 
+  // blurb: what each build is and what it is good at, shown as a hint when you add it to your build list and in the help panel
   CC.RECIPES = {
-    1: { kind: 'weapon', weapon: 'rocket', name: 'Rocket Launcher' },
-    2: { kind: 'unit', unit: 'trooper', name: 'Trooper' },
-    3: { kind: 'unit', unit: 'grenadier', name: 'Grenadier' },
-    4: { kind: 'unit', unit: 'heavy', name: 'Heavy' },
-    5: { kind: 'unit', unit: 'turret', name: 'Turret' },
-    6: { kind: 'unit', unit: 'tank', name: 'Tank' }
+    1: { kind: 'weapon', weapon: 'rocket', name: 'Rocket Launcher', blurb: 'Not a troop: a squadmate swaps their gun for 10 rockets. Splash; strong vs tanks, heavies and bases.' },
+    2: { kind: 'unit', unit: 'trooper', name: 'Trooper', blurb: 'Quick, cheap rifleman who carries crates. Good vs other troops, weak vs armor.' },
+    3: { kind: 'unit', unit: 'grenadier', name: 'Grenadier', blurb: 'Lobs grenades over cover and carries crates. Best at breaking bases and groups of troops.' },
+    4: { kind: 'unit', unit: 'heavy', name: 'Heavy', blurb: 'Tough and slower, with a fast minigun; carries crates. Shreds troops, only scratches armor.' },
+    5: { kind: 'unit', unit: 'turret', name: 'Turret', blurb: 'A long-range gun that never moves. Guards your base and pad.' },
+    6: { kind: 'unit', unit: 'tank', name: 'Tank', blurb: 'Slow and very tough, with a big splash cannon; cannot carry crates. Breaks armor, turrets and bases.' }
   };
 
   /** Whether a unit type can become a veteran: only units built from 4 crates or fewer. */

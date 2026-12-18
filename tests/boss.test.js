@@ -340,3 +340,50 @@ test('boss: in a raid it mixes its moves in no set order and roams the map', () 
   assert.ok(unitTargets >= 2, 'it hunts units, not just bases');
   assert.ok(maxFromMid > 15, 'it gets around the map');
 });
+
+// v4.9: left alone, the boss turns on a base, and it can leap onto one (a warned base smash).
+test('boss: when nobody hurts it for a while it goes after a base', () => {
+  const w = bare();
+  const boss = CC.Boss.spawn(w);
+  const u = w.spawnUnit(1, 'trooper', boss.x + 8, boss.z);
+  CC.Boss.noteHurt(w, 1, 300, u);
+  CC.Boss.pickTarget(w, boss);
+  assert.strictEqual(w.bossBrain.targetUnit, u.id, 'it hunts the trooper that just shot it');
+  w.time += CC.BOSS.boredAfter + 1;
+  assert.ok(CC.Boss.bored(w));
+  CC.Boss.pickTarget(w, boss);
+  assert.strictEqual(w.bossBrain.targetUnit, null, 'bored: no unit target');
+  assert.ok(w.bossBrain.targetTeam != null && w.teams[w.bossBrain.targetTeam], 'a base is the target');
+});
+
+test('boss: a base smash is warned, then lands against the base and hits it hard', () => {
+  const w = bare();
+  const boss = CC.Boss.spawn(w);
+  const t = w.teams[1];
+  boss.x = t.hq.x + 18; boss.z = t.hq.z;
+  w.bossBrain.targetUnit = null; w.bossBrain.targetTeam = 1;
+  w.bossBrain.moveT = 99; w.bossBrain.stompT = 99; w.bossBrain.retargetT = 99;
+  w.drainEvents();
+  assert.ok(CC.Boss.startMove(w, boss, 'smash'));
+  const tell = w.drainEvents().find(e => e.type === 'bossTell');
+  assert.ok(tell && tell.kind === 'smash' && tell.team === 1 && tell.t >= 1, 'a warning circle by the base, a second ahead');
+  const hp0 = t.hq.hp;
+  stepBoss(w, CC.BOSS.tell * 0.9);
+  assert.strictEqual(t.hq.hp, hp0, 'nothing before it lands');
+  stepBoss(w, CC.BOSS.tell + CC.BOSS.leapTime);
+  assert.ok(hp0 - t.hq.hp >= CC.BOSS.smashBaseDmg * 0.9, 'the base takes the smash');
+  assert.ok(CC.pointBoxDist(boss.x, boss.z, t.hq) < boss.radius + 3, 'it lands right by the base');
+});
+
+test('raid: no repair kits fall before the boss arrives, they can after', () => {
+  const w = bare();
+  const chance = CC.REPAIR_CHANCE;
+  CC.REPAIR_CHANCE = 1; // every crate would be a kit if kits were allowed
+  try {
+    const before = w.spawnCrate(1);
+    assert.ok(before && before.kind !== 'repair', 'before the boss: no repair kit');
+    CC.Boss.spawn(w);
+    const after = w.spawnCrate(1);
+    assert.strictEqual(after && after.kind, 'repair', 'with the boss in: repair kits drop');
+  } finally { CC.REPAIR_CHANCE = chance; }
+});

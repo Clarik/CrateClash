@@ -54,7 +54,7 @@
       aggro: {}, targetTeam: null, retargetT: 0,
       stompT: 3, salvoT: CC.BOSS.salvoCd, droneT: CC.BOSS.droneEvery, windup: null,
       droneThinkT: 0,
-      unitAggro: {}, targetUnit: null, act: null, moveT: 2 + world.rng.next() * 3, lastMoves: [], dangers: [], shells: []
+      unitAggro: {}, targetUnit: null, lastHurtT: world.time, act: null, moveT: 2 + world.rng.next() * 3, lastMoves: [], dangers: [], shells: []
     };
     world.emit('bossArrive', { x: u.x, z: u.z, hp: hp });
     return u;
@@ -94,6 +94,7 @@
     var b = world.bossBrain;
     if (!b || byTeam == null || byTeam === CC.BOSS_TEAM) return;
     b.aggro[byTeam] = (b.aggro[byTeam] || 0) + amount;
+    b.lastHurtT = world.time;
     var id = src && typeof src === 'object' ? src.id : src;
     if (id != null) b.unitAggro[id] = (b.unitAggro[id] || 0) + amount;
   };
@@ -119,7 +120,9 @@
     var b = world.bossBrain;
     var best = null, bestS = -Infinity;
     var player = world.playerUnit ? world.playerUnit() : null;
-    for (var i = 0; i < world.units.length; i++) {
+    // nobody has hurt it for a while: it loses interest in the troops and goes for a base
+    var bored = Boss.bored(world);
+    for (var i = 0; i < (bored ? 0 : world.units.length); i++) {
       var u = world.units[i];
       if (!u.alive || u.team === CC.BOSS_TEAM || !world.teams[u.team] || u.static) continue;
       var d = CC.dist(boss.x, boss.z, u.x, u.z);
@@ -133,12 +136,19 @@
       if (!t.alive || t.hq.hp <= 0) continue;
       var s2 = (b.aggro[t.id] || 0) * 0.1 - CC.dist(boss.x, boss.z, t.hq.x, t.hq.z) * 3 + world.rng.next() * 25 - 10;
       if (b.targetUnit == null && t.id === b.targetTeam) s2 += 30;
+      if (bored) s2 += (b.aggro[t.id] || 0) * 0.2; // the team that hurt it most before is the one it remembers
       if (s2 > bestS) { bestS = s2; best = { unit: null, team: t.id }; }
     }
     if (!best) return;
     if (best.unit !== b.targetUnit || best.team !== b.targetTeam) world.emit('bossTarget', { team: best.team, unit: best.unit });
     b.targetTeam = best.team;
     b.targetUnit = best.unit;
+  };
+
+  /** True when nobody has hurt the boss for CC.BOSS.boredAfter seconds. */
+  Boss.bored = function (world) {
+    var b = world.bossBrain;
+    return !!b && world.time - (b.lastHurtT || 0) > CC.BOSS.boredAfter;
   };
 
   /** Best spot for a shell: the hostile unit with the most other hostiles around it, in range. */
@@ -260,12 +270,29 @@
     opts.push(['leap', d > 14 ? 3 : 1.5]);
     opts.push(['roam', 1]);
     if (b.phase >= 2 && d < 24) opts.push(['rain', 2.5]);
+    if (Boss.smashBase(world, boss)) opts.push(['smash', b.targetUnit == null ? CC.BOSS.smashWeightBase : CC.BOSS.smashWeight]);
     var last = b.lastMoves;
     opts = opts.filter(function (o) { return !(last.length >= 2 && last[0] === o[0] && last[1] === o[0]); });
     var sum = opts.reduce(function (m, o) { return m + o[1]; }, 0);
     var r = world.rng.next() * sum;
     for (var i = 0; i < opts.length; i++) { r -= opts[i][1]; if (r <= 0) return opts[i][0]; }
     return opts.length ? opts[opts.length - 1][0] : null;
+  };
+
+  /** The base a smash would land on: the base it is after, otherwise the closest standing base in reach (or null). */
+  Boss.smashBase = function (world, boss) {
+    var b = world.bossBrain, best = null, bd = 45;
+    if (b.targetUnit == null && b.targetTeam != null) {
+      var tt = world.teams[b.targetTeam];
+      if (tt && tt.alive && tt.hq.hp > 0) return tt;
+    }
+    for (var i = 0; i < world.teams.length; i++) {
+      var t = world.teams[i];
+      if (!t.alive || t.hq.hp <= 0) continue;
+      var d = CC.dist(boss.x, boss.z, t.hq.x, t.hq.z);
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
   };
 
   /** Start a move: it shows its warning for CC.BOSS.tell seconds, then happens. */
@@ -283,6 +310,19 @@
       boss.facing = Math.atan2(act.dx, act.dz);
       b.dangers.push({ kind: 'lane', x: boss.x, z: boss.z, dx: act.dx, dz: act.dz, len: act.len, w: act.w, born: world.time, until: world.time + tell + act.len / CC.BOSS.chargeSpeed });
       world.emit('bossTell', { kind: 'charge', x: boss.x, z: boss.z, dx: act.dx, dz: act.dz, len: act.len, w: act.w, t: tell });
+    } else if (kind === 'smash') {
+      // leap onto a base: lands right against it, on the side it comes from
+      var bt = Boss.smashBase(world, boss);
+      if (!bt) return false;
+      var hq = bt.hq, ang = Math.atan2(boss.x - hq.x, boss.z - hq.z);
+      var reach = Math.max(hq.w || 3, hq.d || 3) / 2 + boss.radius + 0.4;
+      var land = Boss.freeSpot(world, hq.x + Math.sin(ang) * reach, hq.z + Math.cos(ang) * reach);
+      if (!land) return false;
+      act.kind = 'leap'; act.smash = bt.id;
+      act.from = { x: boss.x, z: boss.z }; act.to = land;
+      act.flight = CC.BOSS.leapTime;
+      b.dangers.push({ kind: 'circle', x: land.x, z: land.z, r: CC.BOSS.smashR, born: world.time, until: world.time + tell + act.flight });
+      world.emit('bossTell', { kind: 'smash', x: land.x, z: land.z, r: CC.BOSS.smashR, t: tell + act.flight, team: bt.id, fromX: boss.x, fromZ: boss.z });
     } else if (kind === 'leap' || kind === 'roam') {
       var to;
       if (kind === 'leap') to = Boss.freeSpot(world, spot.x, spot.z);
@@ -397,7 +437,11 @@
       if (k >= 1) {
         u.jumpY = 0;
         Boss.resolve(world, u);
-        Boss.blast(world, u.x, u.z, CC.BOSS.leapR, CC.BOSS.leapDmg, 2.5, 'leap');
+        if (act.smash != null) {
+          Boss.blast(world, u.x, u.z, CC.BOSS.smashR, CC.BOSS.smashDmg, 2.5, 'smash');
+          var st = world.teams[act.smash];
+          if (st && st.alive && st.hq.hp > 0) world.damageHq(st, CC.BOSS.smashBaseDmg * Boss.level(world).dmg, CC.BOSS_TEAM, null);
+        } else Boss.blast(world, u.x, u.z, CC.BOSS.leapR, CC.BOSS.leapDmg, 2.5, 'leap');
         b.act = null; b.path = null;
       }
     }
@@ -461,7 +505,7 @@
     b.dangers = b.dangers.filter(function (z) { return z.until > world.time; });
 
     b.retargetT -= dt;
-    if (!b.act && (b.retargetT <= 0 || !Boss.targetSpot(world))) {
+    if (!b.act && (b.retargetT <= 0 || !Boss.targetSpot(world) || (b.targetUnit != null && Boss.bored(world)))) {
       b.retargetT = 2 + world.rng.next() * 2;
       Boss.pickTarget(world, boss);
     }
