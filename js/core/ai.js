@@ -219,7 +219,7 @@
       // onto one team (usually you, whose squad is out with you) and fight each other too; a runaway leader is the exception
       else {
         world.teams.forEach(function (o) {
-          if (o.id !== team.id && o.id !== en.id && o.alive && o.brain && o.brain.mode === 'attack' && o.brain.attackTeam === en.id) score *= CC.AGGRO.pileOn;
+          if (o.id !== team.id && o.id !== en.id && o.alive && o.brain && world.hostile(o.id, team.id) && o.brain.mode === 'attack' && o.brain.attackTeam === en.id) score *= CC.AGGRO.pileOn;
         });
       }
       if (score < bestScore) { bestScore = score; best = en; }
@@ -305,6 +305,7 @@
     var threat = b.threat;
 
     if (ai) AI.strategy(world, team, mobile, s);
+    if (!world.raid) AI.assignChasers(world, team, mobile);
 
     var player = world.playerUnit();
     var carriers = mobile.filter(function (u) { return u.canCarry && !world.isPlayerControlled(u); });
@@ -785,6 +786,42 @@
     world.emit('carrierFights', { unit: u.id, team: u.team, x: u.x, z: u.z });
   };
 
+  /**
+   * Thieves: an enemy carrying a crate stolen from our pad. Each team sends its two closest free fighters after it
+   * (see thinkTeam) while it is still on our half of the field.
+   */
+  AI.findThieves = function (world, team) {
+    var out = [];
+    for (var i = 0; i < world.units.length; i++) {
+      var e = world.units[i];
+      if (!e.alive || !e.carrying || e.carrying.stolenFrom !== team.id || !world.hostile(team.id, e.team)) continue;
+      if (CC.dist(e.x, e.z, team.hq.x, team.hq.z) > CC.THIEF_CHASE.range) continue;
+      out.push(e);
+    }
+    return out;
+  };
+
+  AI.assignChasers = function (world, team, mobile) {
+    var thieves = AI.findThieves(world, team);
+    mobile.forEach(function (u) { if (u.chase != null && !thieves.some(function (t) { return t.id === u.chase; })) u.chase = null; });
+    thieves.forEach(function (th) {
+      var have = mobile.filter(function (u) { return u.chase === th.id; }).length;
+      var free = mobile.filter(function (u) { return u.chase == null && !u.carrying && !u.static && !world.isPlayerControlled(u) && u.role !== 'build'; });
+      free.sort(function (a, c) { return CC.dist(a.x, a.z, th.x, th.z) - CC.dist(c.x, c.z, th.x, th.z); });
+      for (var k = 0; k < free.length && have < CC.THIEF_CHASE.chasers; k++, have++) free[k].chase = th.id;
+    });
+  };
+
+  /** A unit sent after a thief runs it down and shoots it; true while it is busy with that. */
+  AI.chaseThief = function (world, u) {
+    if (u.chase == null) return false;
+    var th = world.unitById(u.chase);
+    if (!th || !th.alive || !th.carrying || th.carrying.stolenFrom !== u.team) { u.chase = null; return false; }
+    if (engage(world, u, 16)) return true;
+    world.setMove(u, th.x, th.z, 2);
+    return true;
+  };
+
   AI.guardDuty = function (world, u) {
     var team = world.teams[u.team];
     // Boss Raid: with the boss up there is only one enemy worth guarding against, so spare hands go and fight it
@@ -942,6 +979,7 @@
   AI.act = function (world, u) {
     if (u.role !== 'attack') u.siege = null;
     if (AI.survive(world, u)) return;
+    if (AI.chaseThief(world, u)) return;
     var team = world.teams[u.team];
     var b = team.brain;
     var pad = team.pad;

@@ -14,7 +14,8 @@
     this.projectiles = [];
     this.events = [];
     this.result = null;              // 'win' | 'lose' | null
-    this.autoPlayer = !!opts.autoPlayer; // AI also drives the player's unit (tests, demo)
+    this.autoPlayer = !!opts.autoPlayer;
+    this.autoAim = !!opts.autoAim;       // your gun picks the closest enemy and fires on its own (Settings) // AI also drives the player's unit (tests, demo)
     this.noAI = !!opts.noAI;         // freeze all AI (tests)
     this.spectator = !!opts.spectator; // nobody plays: every team is AI and you watch
     this.winner = null;              // spectator matches: id of the last team standing (null for a draw)
@@ -52,6 +53,8 @@
       defs = CC.makeTeams(std, this.mapKey);
     }
     this.teams = defs.map(function (t, i) { return self.makeTeam(Object.assign({}, t, { id: i, isPlayer: i === 0 && !self.spectator })); });
+    // 2 vs 2: each team has a side; teams on one side are allies (no friendly fire, no stealing from each other)
+    this.sides = !this.raid && !this.endless && defs.some(function (t) { return t.side != null; }) ? defs.map(function (t) { return t.side || 0; }) : null;
     this.solids = this.obstacles.concat(this.teams.map(function (t) { return t.hq; }));
     this.grid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_INFLATE);
 
@@ -149,8 +152,14 @@
    */
   World.prototype.hostile = function (a, b) {
     if (a === b) return false;
+    if (this.sides && this.sides[a] != null && this.sides[b] != null) return this.sides[a] !== this.sides[b];
     if (!this.raid) return true;
     return (a === CC.BOSS_TEAM) !== (b === CC.BOSS_TEAM);
+  };
+
+  /** 2 vs 2: shots pass through allied units and bases (Boss Raid keeps its friendly fire). */
+  World.prototype.alliedNoFire = function (a, b) {
+    return !!this.sides && a !== b && !this.hostile(a, b);
   };
 
   World.prototype.playerUnit = function () {
@@ -427,9 +436,9 @@
     var c = this.nearestGroundCrate(u.x, u.z, CC.PICKUP_RANGE);
     if (!c) {
       var pad = this.padAt(u.x, u.z);
-      if (pad && pad.crates.length && !(this.raid && pad.team !== u.team)) {
+      if (pad && pad.crates.length && !((this.raid || this.sides) && pad.team !== u.team && !this.hostile(u.team, pad.team))) {
         c = pad.crates.pop();
-        if (pad.team !== u.team) this.emit('steal', { team: u.team, from: pad.team });
+        if (pad.team !== u.team) { c.stolenFrom = pad.team; this.emit('steal', { team: u.team, from: pad.team, unit: u.id }); }
       }
     }
     if (!c) return false;
@@ -479,6 +488,8 @@
       return true;
     }
     if (pad && pad.crates.length < CC.MAX_STACK) {
+      if (c.stolenFrom != null && pad.team === u.team) this.emit('stealHome', { team: u.team, from: c.stolenFrom });
+      c.stolenFrom = null;
       c.state = 'pad'; c.padTeam = pad.team;
       pad.crates.push(c);
       this.emit('stack', { team: pad.team, count: pad.crates.length, by: u.team });
@@ -494,7 +505,7 @@
       var open = this.grid.nearestOpen(cell.cx, cell.cz);
       if (open) { var w = this.grid.worldOf(open.cx, open.cz); x = w.x; z = w.z; }
     }
-    c.state = 'ground'; c.carrier = null; c.padTeam = null;
+    c.state = 'ground'; c.carrier = null; c.padTeam = null; c.stolenFrom = null;
     c.x = x; c.z = z; c.y = CC.heightAt(x, z) + CC.CRATE_SIZE / 2; c.vy = 0;
   };
 
@@ -673,6 +684,60 @@
     return null;
   };
 
+  /**
+   * Auto aim's pick: the closest enemy unit your weapon can reach and see (the boss counts), else the closest
+   * enemy base in reach. Distance alone decides, so it is easy to predict.
+   */
+  World.prototype.autoAimTarget = function (u) {
+    var w = CC.WEAPONS[u.weapon];
+    var best = null, bestD = Infinity, sight = this.sight();
+    for (var i = 0; i < this.units.length; i++) {
+      var e = this.units[i];
+      if (!e.alive || !this.hostile(u.team, e.team)) continue;
+      var d = CC.dist(u.x, u.z, e.x, e.z) - e.radius;
+      if (d >= bestD || d > this.rangeTo(u, e.x, e.z) || d > sight) continue;
+      if (!w.arc && !this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
+      best = e; bestD = d;
+    }
+    if (best) return best;
+    for (var t = 0; t < this.teams.length; t++) {
+      var team = this.teams[t];
+      if (!this.hostile(u.team, team.id) || !team.alive || team.hq.hp <= 0) continue;
+      var dh = CC.pointBoxDist(u.x, u.z, team.hq);
+      if (dh < bestD && dh <= sight && this.canHit(u, team.hq, w.range)) { best = team.hq; bestD = dh; }
+    }
+    return best;
+  };
+
+  /** Your unit with auto aim on: turn to the closest enemy and shoot when the gun is ready, never through an ally. */
+  World.prototype.autoFire = function (u, dt) {
+    u.autoScanT = (u.autoScanT || 0) - dt;
+    if (u.autoScanT <= 0 || !this.targetAlive(u.autoTargetRef) || !this.canHit(u, u.autoTargetRef, CC.WEAPONS[u.weapon].range)) {
+      u.autoScanT = CC.AUTO_AIM.scan;
+      var nt = this.autoAimTarget(u);
+      // a new target takes a moment to line up, like a person turning to it
+      if (nt !== u.autoTargetRef) u.autoReadyT = this.time + CC.AUTO_AIM.settle;
+      u.autoTargetRef = nt;
+    }
+    var t = u.autoTargetRef;
+    u.autoTarget = t ? (t.kind === 'hq' ? { hq: t.team } : { unit: t.id }) : null;
+    if (!t) return;
+    var w = CC.WEAPONS[u.weapon];
+    var tx = t.x, tz = t.z;
+    if (t.kind === 'hq') {
+      tx = CC.clamp(u.x, t.x - t.w / 2 + 0.3, t.x + t.w / 2 - 0.3);
+      tz = CC.clamp(u.z, t.z - t.d / 2 + 0.3, t.z + t.d / 2 - 0.3);
+    } else {
+      // leads a moving target only part of the way, the same as the AI, so enemies can still dodge
+      var lead = Math.min(0.6, CC.dist(u.x, u.z, t.x, t.z) / (w.speed || 20)) * this.leadFor(u);
+      tx += (t.vx || 0) * lead; tz += (t.vz || 0) * lead;
+    }
+    u.facing = Math.atan2(tx - u.x, tz - u.z);
+    if (u.carrying || u.cooldown > 0 || this.time < (u.autoReadyT || 0)) return;
+    if (this.raid && this.allyInLine(u, tx, tz)) { u.cooldown = 0.15; return; }
+    this.fireAt(u, tx, tz);
+  };
+
   /** Weather (CC.Disaster): how far anyone can pick a target, and how rain slows and scatters. */
   World.prototype.sight = function () { return this.disaster && CC.Disaster ? CC.Disaster.sight(this) : Infinity; };
   World.prototype.weatherSpeed = function () { return this.disaster && CC.Disaster ? CC.Disaster.speed(this) : 1; };
@@ -789,7 +854,7 @@
     }
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
-      if (!e.alive || e === u || e.team === u.team) continue;
+      if (!e.alive || e === u || e.team === u.team || this.alliedNoFire(e.team, u.team)) continue;
       if (w.melee === 'stab' && !this.hostile(u.team, e.team)) continue;
       var d = CC.dist(u.x, u.z, e.x, e.z);
       if (d - e.radius > w.range) continue;
@@ -800,7 +865,7 @@
       out.push(e);
     }
     this.teams.forEach(function (t) {
-      if (t.id === u.team || !t.alive || t.hq.hp <= 0) return;
+      if (t.id === u.team || !t.alive || t.hq.hp <= 0 || self.alliedNoFire(t.id, u.team)) return;
       if (w.melee === 'stab' && !self.hostile(u.team, t.id)) return;
       var hq = t.hq;
       if (CC.pointBoxDist(u.x, u.z, hq) > w.range) return;
@@ -987,6 +1052,13 @@
       return;
     }
     if (this.isPlayerControlled(u)) {
+      // auto aim: while you are not clicking, your gun turns to the closest enemy and fires on its own
+      if (this.autoAim && !this.input.fire) {
+        this.autoFire(u, dt);
+        if (this.input.stab) { this.input.stab = false; this.stab(u, true); }
+        return;
+      }
+      u.autoTarget = null;
       var aimDx = this.input.aimX - u.x, aimDz = this.input.aimZ - u.z;
       if (aimDx * aimDx + aimDz * aimDz > 0.04) u.facing = Math.atan2(aimDx, aimDz);
       if (this.input.stab) { this.input.stab = false; this.stab(u, true); }
@@ -1191,13 +1263,13 @@
     var r = p.splash;
     for (var i = 0; i < this.units.length; i++) {
       var u = this.units[i];
-      if (!u.alive || u.team === p.team) continue;
+      if (!u.alive || u.team === p.team || this.alliedNoFire(u.team, p.team)) continue;
       var d = CC.dist(x, z, u.x, u.z) - u.radius;
       if (d <= r) this.damageUnit(u, p.dmg * (1 - 0.5 * CC.clamp(d / r, 0, 1)), p.team, p.weapon, p.owner);
     }
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
-      if (team.id === p.team || !team.alive) continue;
+      if (team.id === p.team || !team.alive || this.alliedNoFire(team.id, p.team)) continue;
       var hd = CC.pointBoxDist(x, z, team.hq);
       if (hd <= r) this.damageHq(team, p.dmg * (1 - 0.5 * CC.clamp(hd / r, 0, 1)), p.team, p.weapon);
     }
@@ -1233,7 +1305,7 @@
         // walls and buildings
         for (var k = 0; k < this.solids.length && !dead; k++) {
           var b = this.solids[k];
-          if (b.kind === 'hq' && (b.hp <= 0 || b.team === p.team)) continue;
+          if (b.kind === 'hq' && (b.hp <= 0 || b.team === p.team || this.alliedNoFire(b.team, p.team))) continue;
           if (p.y > CC.solidTop(b) || !CC.pointInBox(p.x, p.z, b, 0.02)) continue;
           if (b.kind === 'hq' && b.team !== p.team) {
             if (p.splash > 0) this.explode(p, p.x, p.z);
@@ -1248,7 +1320,7 @@
         // units
         for (var j = 0; j < this.units.length && !dead; j++) {
           var u = this.units[j];
-          if (!u.alive || u.team === p.team) continue;
+          if (!u.alive || u.team === p.team || this.alliedNoFire(u.team, p.team)) continue;
           var ug = CC.heightAt(u.x, u.z);
           if (p.y > ug + u.height + 0.2 || p.y < ug - 0.3) continue;
           var hr = u.radius + 0.1;
@@ -1408,6 +1480,7 @@
     if (!team.alive) return;
     team.alive = false;
     if (this.raid) this.fightOn(team);
+    else if (this.sides && this.joinAlly(team)) { /* its units fight on with the ally */ }
     else {
       for (var i = 0; i < this.units.length; i++) {
         var u = this.units[i];
@@ -1441,6 +1514,23 @@
     }
   };
 
+  /** 2 vs 2: a team whose base falls hands its units to a standing ally. Your own unit stays under your control. */
+  World.prototype.joinAlly = function (team) {
+    var self = this;
+    var ally = this.teams.filter(function (t) { return t.alive && t.id !== team.id && !self.hostile(t.id, team.id); })[0];
+    if (!ally) return false;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (!u.alive || u.team !== team.id) continue;
+      if (u.static) { this.killUnit(u, null); continue; }
+      if (u.carrying) { var c = u.carrying; u.carrying = null; c.carrier = null; this.placeOnGround(c, u.x, u.z); }
+      if (this.isPlayerControlled(u)) continue;
+      u.team = ally.id; u.role = null; u.target = null;
+    }
+    this.emit('joinAlly', { team: team.id, ally: ally.id });
+    return true;
+  };
+
   World.prototype.checkTeams = function () {
     for (var i = 0; i < this.teams.length; i++) {
       var t = this.teams[i];
@@ -1466,6 +1556,17 @@
       if (bossDown) this.raidResult = 'win';
       else if (!anyLeft) this.raidResult = 'lose';
       if (this.raidResult) this.result = this.spectator ? 'over' : this.raidResult;
+    } else if (this.sides) {
+      // 2 vs 2: a side wins when both enemy bases have fallen
+      var sides = this.sides, alive = {};
+      this.teams.forEach(function (t) { if (t.alive) alive[sides[t.id]] = true; });
+      var left = Object.keys(alive);
+      if (left.length <= 1) {
+        this.winnerSide = left.length ? +left[0] : null;
+        var first = this.teams.filter(function (t) { return t.alive; })[0];
+        this.winner = first ? first.id : null;
+        this.result = this.spectator ? 'over' : (this.winnerSide === sides[0] ? 'win' : 'lose');
+      }
     } else if (this.spectator) {
       var standing = this.teams.filter(function (t) { return t.alive; });
       if (standing.length <= 1) { this.result = 'over'; this.winner = standing.length ? standing[0].id : null; }

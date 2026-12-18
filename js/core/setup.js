@@ -33,6 +33,7 @@
       difficulty: 'normal',
       disasters: false,      // random rain, fog, lightning and earthquakes
       hud: 'simple',         // 'simple' (just what you need) or 'detailed' (every panel)
+      pairs: false,          // 2 vs 2 (Versus only): teams 1 and 2 against teams 3 and 4
       teams: [
         { name: '', color: 'blue', strategy: 'random' },
         { name: '', color: 'red', strategy: 'random' },
@@ -64,8 +65,10 @@
       difficulty: CC.DIFFICULTY && CC.DIFFICULTY[s.difficulty] ? s.difficulty : 'normal',
       disasters: s.disasters === true,
       hud: s.hud === 'detailed' ? 'detailed' : 'simple',
+      pairs: false,          // 2 vs 2: you and the first AI team against the other two (Versus only)
       teams: []
     };
+    if (s.pairs === true && out.game === 'versus') { out.pairs = true; out.aiTeams = 3; }
     var used = {};
     for (var i = 0; i < 4; i++) {
       var t = (s.teams && s.teams[i]) || {};
@@ -113,7 +116,9 @@
         css: css(c.hex),
         isPlayer: playing,
         base: { x: spots[i][0], z: spots[i][1] },
-        style: strat
+        style: strat,
+        // 2 vs 2: the first two teams (neighbouring bases on every map) against the last two
+        side: s.pairs ? (i < 2 ? 0 : 1) : undefined
       });
     }
     return out;

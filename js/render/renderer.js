@@ -270,6 +270,8 @@
     });
 
     this.syncBossMark(world);
+    this.syncAimMark(world);
+    this.syncThiefMarks(world);
 
     // crates
     var seenC = {};
@@ -499,6 +501,46 @@
     var h = spot.unit ? spot.unit.height + 1.4 : 6;
     this.bossMark.position.set(spot.x, CC.heightAt(spot.x, spot.z) + h + Math.sin(this.time * 5) * 0.2, spot.z);
     this.bossMark.rotation.y = this.time * 2;
+  };
+
+  /** A spinning marker, in the robbed team's colour, over anyone carrying a stolen crate, so defenders can chase. */
+  Renderer.prototype.syncThiefMarks = function (world) {
+    if (!this.thiefMarks) this.thiefMarks = [];
+    var n = 0;
+    for (var i = 0; i < world.units.length; i++) {
+      var u = world.units[i];
+      if (!u.alive || !u.carrying || u.carrying.stolenFrom == null) continue;
+      var m = this.thiefMarks[n];
+      if (!m) {
+        m = new THREE.Mesh(this.fxGeo.mark, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        m.scale.setScalar(0.6);
+        this.scene.add(m);
+        this.thiefMarks.push(m);
+      }
+      m.material.color.setHex(world.teams[u.carrying.stolenFrom].color);
+      m.visible = true;
+      m.position.set(u.x, CC.heightAt(u.x, u.z) + u.height + 1.9 + Math.sin(this.time * 6 + i) * 0.15, u.z);
+      m.rotation.y = this.time * 3;
+      n++;
+    }
+    for (; n < this.thiefMarks.length; n++) this.thiefMarks[n].visible = false;
+  };
+
+  /** Auto aim: a yellow ring on the ground under the enemy your gun has picked. */
+  Renderer.prototype.syncAimMark = function (world) {
+    var me = world.autoAim && world.playerUnit ? world.playerUnit() : null;
+    var t = me && me.autoTarget, x = 0, z = 0, r = 1;
+    if (t && t.unit != null) { var e = world.unitById(t.unit); if (e && e.alive) { x = e.x; z = e.z; r = e.radius + 0.5; } else t = null; }
+    else if (t && t.hq != null) { var hq = world.teams[t.hq].hq; x = hq.x; z = hq.z; r = Math.max(hq.w, hq.d) * 0.75; }
+    if (!this.aimMark) {
+      this.aimMark = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+      this.aimMark.rotation.x = -Math.PI / 2;
+      this.scene.add(this.aimMark);
+    }
+    this.aimMark.visible = !!t;
+    if (!t) return;
+    this.aimMark.position.set(x, CC.heightAt(x, z) + 0.08, z);
+    this.aimMark.scale.setScalar(r * (1 + Math.sin(this.time * 8) * 0.06));
   };
 
   /** A pale fan on the ground where a sword swing went. */

@@ -75,8 +75,10 @@
     var count = row('Rivals');
     this.countLabel = count.label;
     this.countBtns = [1, 2, 3].map(function (n) {
-      return seg(count, String(n), n + ' AI ' + (n === 1 ? 'team' : 'teams'), function () { self.setup.aiTeams = n; });
+      return seg(count, String(n), n + ' AI ' + (n === 1 ? 'team' : 'teams'), function () { self.setup.aiTeams = n; self.setup.pairs = false; });
     });
+    // 2 vs 2 (Versus only): you and an AI ally against two AI teams
+    this.pairsBtn = seg(count, '2 vs 2', 'You and an AI ally against two AI teams. Allies cannot hurt each other or take crates from each other.', function () { self.setup.pairs = true; self.setup.aiTeams = 3; });
     this.box.appendChild(count.el);
     var map = row('Map');
     this.mapBtns = CC.MAP_KEYS.concat(['random']).map(function (k) {
@@ -226,8 +228,12 @@
     var raid = s.game === 'raid';
     this.countLabel.textContent = watch ? 'Teams' : (raid ? 'Allies' : 'Rivals');
     this.diffLabel.textContent = raid ? 'Boss' : 'AI';
+    var versus = s.game === 'versus';
+    this.pairsBtn.style.display = versus ? '' : 'none';
+    this.pairsBtn.classList.toggle('on', !!s.pairs);
+    this.pairsBtn.title = watch ? 'Two AI teams against two AI teams.' : 'You and an AI ally against two AI teams. Allies cannot hurt each other or take crates from each other.';
     this.countBtns.forEach(function (b, k) {
-      b.classList.toggle('on', k + 1 === s.aiTeams);
+      b.classList.toggle('on', k + 1 === s.aiTeams && !s.pairs);
       b.textContent = String(watch ? k + 2 : k + 1);
       b.title = watch ? (k + 2) + ' AI teams' : (k + 1) + ' AI ' + (raid ? (k === 0 ? 'ally' : 'allies') : (k === 0 ? 'team' : 'teams'));
     });
@@ -235,6 +241,7 @@
     this.gameBtns.forEach(function (b, k) { b.classList.toggle('on', keys[k] === s.game); });
     this.modeBtns.forEach(function (b, k) { b.classList.toggle('on', (k === 0 ? 'play' : 'watch') === s.mode); });
     this.labels[0].textContent = s.mode === 'watch' ? 'AI 0' : 'You';
+    this.labels[1].textContent = s.pairs ? (s.mode === 'watch' ? 'AI 1 (ally)' : 'Ally') : 'AI 1';
     this.mapBtns.forEach(function (m) { m.el.classList.toggle('on', m.key === s.map); });
     this.disasterBtns.forEach(function (b, k) { b.classList.toggle('on', !!s.disasters === (k === 1)); });
     this.mapBlurb.textContent = s.map === 'random' ? 'A different environment each match.' : CC.MAPS[s.map].blurb;
@@ -259,6 +266,7 @@
   CC.setupChanges = function (setup) {
     var s = CC.normalizeSetup(setup), d = CC.defaultSetup(), out = [];
     if (s.difficulty !== d.difficulty) out.push((s.game === 'raid' ? 'Boss ' : 'AI ') + CC.DIFFICULTY[s.difficulty].name.toLowerCase());
+    if (s.pairs) out.push('2 vs 2');
     if (s.disasters) out.push('Disasters on');
     if (s.hud === 'detailed') out.push('Detailed screen');
     var looks = s.teams.some(function (t, i) { return t.name || t.color !== d.teams[i].color; });

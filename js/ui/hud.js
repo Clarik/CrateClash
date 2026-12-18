@@ -245,7 +245,13 @@
           } else this.log(teamTag(t) + ' is out of the game');
           break;
         case 'reinforce': if (e.team === 0) this.log('Backup trooper arrived at your base', true); break;
-        case 'steal': if (e.from === 0) this.log(teamTag(world.teams[e.team]) + ' took a crate from your pad!'); break;
+        case 'joinAlly': this.log(teamTag(world.teams[e.team]) + "'s base fell: its squad joins " + teamTag(world.teams[e.ally])); break;
+        case 'steal':
+          if (e.from === 0 && !this.watching) { this.log('<b class="warn">' + teamTag(world.teams[e.team]) + ' stole a crate from your pad!</b>'); this.notice('Thief! ' + world.teams[e.team].name + ' took a crate from your pad'); }
+          else if (e.unit === world.playerUnitId && !this.watching) this.notice('You stole a crate! Carry it home');
+          else this.log(teamTag(world.teams[e.team]) + ' stole a crate from ' + teamTag(world.teams[e.from]), true);
+          break;
+        case 'stealHome': if (e.team === 0 && !this.watching) this.log('<b class="good">The stolen crate is on your pad</b>'); break;
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
         case 'queue':
           if (e.team === 0 && !this.watching) {
@@ -326,7 +332,7 @@
         var n = world.teamUnits(t.id, true).length;
         var state = t.hq.hp <= 0 ? 'base back in ' + Math.ceil(t.downT) + ' s' : n + ' units · pad ' + t.pad.crates.length + (t.shieldT > 0 ? ' · shielded' : '');
         return '<div class="team">' +
-          '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
+          '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : (world.sides && !world.spectator && !world.hostile(0, t.id) ? ' (ally)' : '')) +
           '<span class="right">' + state + '</span></div>' +
           '<div class="sub">' + (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + ' · ') + t.stats.kills + ' KOs · ' + t.stats.basesDown + ' bases knocked out · ' + t.stats.built + ' built</div>' +
           '<div class="bar"><div style="width:' + (t.hq.hp / t.hq.maxHp * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
@@ -337,7 +343,7 @@
       var frac = t.alive ? t.hq.hp / t.hq.maxHp : 0;
       var units = world.teamUnits(t.id, true).length;
       return '<div class="team' + (t.alive ? '' : ' out') + '">' +
-        '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
+        '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : (world.sides && !world.spectator && !world.hostile(0, t.id) ? ' (ally)' : '')) +
         '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : (raid && units ? 'base down · ' + units + ' units' : 'out')) + '</span></div>' +
         (sub ? '<div class="sub">' + sub + '</div>' : '') + roster(world, t) +
         '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
@@ -356,7 +362,7 @@
   // Boss Raid roster: what each allied team has right now, as icon : count; a type with none left drops out
   var ROSTER = [['trooper', '🪖'], ['grenadier', '💣'], ['heavy', '🛡️'], ['turret', '🗼'], ['tank', '🚜']];
   function roster(world, t) {
-    if (!world.raid) return '';
+    if (!world.raid && !world.sides) return '';
     var count = {};
     world.teamUnits(t.id, true).forEach(function (u) { count[u.type] = (count[u.type] || 0) + 1; });
     var html = ROSTER.filter(function (r) { return count[r[0]] > 0; }).map(function (r) {
@@ -373,14 +379,14 @@
     else right = t.alive ? units + ' units' : 'out';
     var frac = t.alive ? Math.max(0, t.hq.hp / t.hq.maxHp) : 0;
     return '<div class="team' + (t.alive || (world.raid && units) ? '' : ' out') + '">' +
-      '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : '') +
+      '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : (world.sides && !world.spectator && !world.hostile(0, t.id) ? ' (ally)' : '')) +
       '<span class="right">' + right + '</span></div>' + roster(world, t) +
       '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
   }
 
   Hud.prototype.drawUnit = function (world) {
     var u = world.playerUnit();
-    if (!u) { this.unitEl.innerHTML = '<div class="dim">' + (world.raid && !world.teams[0].alive ? 'Your squad is gone. Watching the raid.' : 'Waiting for backup...') + '</div>'; return; }
+    if (!u) { this.unitEl.innerHTML = '<div class="dim">' + (world.raid && !world.teams[0].alive ? 'Your squad is gone. Watching the raid.' : (world.sides && !world.teams[0].alive ? 'Your base and squad are gone. Watching your ally.' : 'Waiting for backup...')) + '</div>'; return; }
     var w = CC.WEAPONS[u.weapon];
     var frac = u.hp / u.maxHp;
     var mates = world.teamUnits(0, true).length;

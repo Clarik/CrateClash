@@ -10,12 +10,15 @@ The game screen starts **simple**: each team's name and base health at the top l
 
 A one-line **shortcut bar** along the bottom of the screen lists the main keys (on the simple screen just move, shoot, carry, build, build list and help), and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar. When you add a build to your list (keys 1 to 6) a short line says what that troop is and what it is good at, and the help panel lists all six.
 
+**Auto aim:** on by default. Your gun turns to the closest enemy it can reach and see, and fires by itself, so you can focus on moving; a yellow ring on the ground shows its target. It picks units first, then a base, waits a quarter of a second before firing at a new target, and leads moving targets only as much as the AI does, so enemies can still dodge. In Boss Raid it holds fire when an ally is in the way. Hold the mouse button to aim yourself, or press **I** (or use ⚙ Settings) to turn it off. Is it too strong? In 40 simulated duels against Normal AI, a simple player bot that only steers (it stays with its squad, keeps the build list going and never aims) knocked out about 0.7 units a minute with auto aim and won 10; the same bot aiming like a person (a little late and up to a metre off) knocked out 0.3 a minute and won 7, and a team run entirely by the AI won 13. So auto aim helps a lot with shooting but does not out-play the AI.
+
 **Music and Settings:** quiet background music plays, made by the game itself (no music files): calm on the menus, a steady beat in battle and harder and faster while the Boss Raid boss is up. Browsers only allow sound after your first click or key press, so the title screen says so until then, and any click starts it. The **⚙ Settings** button on the title screen (and on the pause screen) has sliders for the music and the sound effects and a box to mute everything; the game keeps them for next time, and **Back** or **Esc** returns. During a match **U** turns the music off and on and **M** mutes everything.
 
 | Key | Action |
 | --- | --- |
 | W A S D | Move |
-| Mouse, left click (hold) | Aim and shoot (or swing a sword or hammer) |
+| Mouse, left click (hold) | Aim and shoot yourself (or swing a sword or hammer); with auto aim on, holding the button takes over from it |
+| I | Auto aim on or off (also in ⚙ Settings) |
 | F | Stab with your knife: locks on to the nearest enemy in front and lunges a step to reach it |
 | E or right click | Pick up or drop a crate |
 | B | Build from your pad (stand on it) |
@@ -41,6 +44,7 @@ Up front:
 - **Play or watch:** play your team, or pick **Watch the AI** and every team is run by the AI (see below).
 - **Game:** **Versus** (every team for itself), **Boss Raid** (every team against one giant boss, see below) or **Endless War** (no winner and no end, see below).
 - **Rivals:** one AI team for a duel, two for a three-way fight or three for a four-way fight. In a duel the lone rival waits longer and wants a bigger edge before it attacks, since nobody else distracts it. With four teams crates come a little faster.
+- **2 vs 2** (Versus): you and an AI ally (the first AI team, whose base is next to yours) against the other two AI teams. Allies' shots and swings pass through each other, nobody takes crates from an ally's pad, and the team panel shows every team's troops as icon and count. When one team's base falls, its squad joins its ally (your own unit stays yours until it is knocked out). A side wins when both enemy bases have fallen. Watching the AI can run 2 vs 2 too. In simulation an AI-only 2 vs 2 lasts about 7 minutes; with the player's side run by the AI it was won 18 times and lost 20 (of 40), and with the steering bot above and auto aim, 10 of 30.
 - **Map:** one of four arenas, or Random for a different one each match (see Environments).
 
 Under More options:
@@ -188,6 +192,7 @@ Every shot is a real projectile that flies, can miss and is stopped by rocks, mo
 The rivals size up the battlefield every few moments and decide what to do:
 
 - **Gather, defend or attack:** they compare their army with each enemy's defence and attack once they outgun the target, picking whoever is weakest, most damaged or closest. A wave gathers at a rally point before it pushes in. With three or four teams, a base that another rival is already attacking looks less tempting, so the rivals don't all pile onto one team; they gang up only on a runaway leader. Nothing in the AI picks you out as the player: in simulated 1 vs 2 matches the two rivals sent about 85% of their attacks at each other, whether your squad stayed home or followed you out.
+- **Stealing:** stand on an enemy pad and press **E** to lift its top crate (the tip line says so). A spinning marker in the robbed team's colour hangs over anyone carrying a stolen crate, the feed says who robbed whom, and the robbed team sends its two closest free units to run the thief down while it is still on their half of the field. Delivered to your pad, it is a crate like any other. The AI steals too, some plans (Hoarder, Rusher) more than others. Not in Boss Raid, where everyone is allied.
 - **Carriers fight back:** an AI unit carrying a crate that is hit 3 times in 4 seconds, or loses a quarter of its health, drops the crate, fights back and then goes back for it. Within a few steps of its own pad it finishes the delivery instead. Your own unit never drops a crate by itself.
 - **Call off:** a wave falls back when it is losing the fight, when too few of it are left, or when its own base is under attack.
 - **Defend:** raiders near the base pull the nearest fighters home, sized to the threat.

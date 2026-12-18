@@ -53,12 +53,18 @@
     if (u.carrying) {
       if (u.carrying.kind === 'repair') return onPad ? { key: 'E', text: 'drop the kit to repair your base' } : { key: null, text: 'Take the repair kit to your pad' };
       if (!team.alive) return { key: 'E', text: 'drop the crate (your pad is gone)' };
+      if (u.carrying.stolenFrom != null && !onPad) return { key: null, text: 'Stolen crate! Get it home before ' + world.teams[u.carrying.stolenFrom].name + ' catches you' };
       return onPad ? { key: 'E', text: 'stack the crate on your pad' } : { key: null, text: 'Carry the crate to your pad, then press E' };
     }
     if (onPad && team.pad.crates.length > 0) {
       return { key: 'B', text: 'build a ' + CC.RECIPES[team.pad.crates.length].name + ' (' + team.pad.crates.length + ' crates)' };
     }
     if (u.canCarry) {
+      // standing on an enemy pad with crates on it: steal the top one
+      var foe = world.padAt ? world.padAt(u.x, u.z) : null;
+      if (foe && foe.team !== u.team && foe.crates.length && world.hostile(u.team, foe.team)) {
+        return { key: 'E', text: "steal a crate from " + world.teams[foe.team].name + "'s pad (carry it home)" };
+      }
       for (var i = 0; i < world.crates.length; i++) {
         var c = world.crates[i];
         if (c.state === 'ground' && CC.dist(u.x, u.z, c.x, c.z) <= CC.PICKUP_RANGE + 0.6) {

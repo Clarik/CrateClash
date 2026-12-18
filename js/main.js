@@ -7,6 +7,8 @@
   var canvas = document.getElementById('game');
   var renderer = new CC.Renderer(canvas);
   var sound = new CC.Sound();
+  // auto aim (Settings, I key): on unless turned off, and remembered
+  var autoAimOn = store('crateclash.autoaim') !== 'off';
   var music = new CC.Music(sound);
   var spec = new CC.Spectator();
   var hud = new CC.Hud(function (order) { if (world) world.setSquadOrder(order); }, function (sp) {
@@ -52,7 +54,7 @@
   function newGame() {
     var mapKey = CC.resolveMap(setup);
     watching = setup.mode === 'watch';
-    world = new CC.World({ seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, raid: setup.game === 'raid', endless: setup.game === 'endless', disasters: setup.disasters, teams: CC.makeTeams(setup, mapKey) });
+    world = new CC.World({ autoAim: autoAimOn, seed: (Math.random() * 1e9) | 0, map: mapKey, difficulty: setup.difficulty, spectator: watching, raid: setup.game === 'raid', endless: setup.game === 'endless', disasters: setup.disasters, teams: CC.makeTeams(setup, mapKey) });
     renderer.build(world);
     hud.reset();
     hud.setWatching(watching);
@@ -200,6 +202,10 @@
       showSettings();
       hud.notice(muted ? 'Sound off' : 'Sound on');
     }
+    if (e.key.toLowerCase() === 'i') {
+      setAutoAim(!autoAimOn);
+      hud.notice(autoAimOn ? 'Auto aim on: your gun picks the closest enemy (I to turn off)' : 'Auto aim off: aim with the mouse (I to turn on)', 2.5);
+    }
     if (e.key.toLowerCase() === 'u') {
       var on = music.toggle();
       showSettings();
@@ -213,11 +219,20 @@
 
   // Settings: music and sound-effects sliders and mute, kept between visits; Back or Esc returns
   var settingsOv = document.getElementById('settingsOv');
+  var autoAimBox = document.getElementById('autoAim');
+  function setAutoAim(on) {
+    autoAimOn = !!on;
+    if (world) world.autoAim = autoAimOn;
+    store('crateclash.autoaim', autoAimOn ? 'on' : 'off');
+    showSettings();
+  }
+  autoAimBox.addEventListener('change', function () { setAutoAim(autoAimBox.checked); });
   var musicVol = document.getElementById('musicVol'), sfxVol = document.getElementById('sfxVol'), muteAll = document.getElementById('muteAll');
   function showSettings() {
     musicVol.value = Math.round(music.vol * 100);
     sfxVol.value = Math.round(sound.sfx * 100);
     muteAll.checked = sound.muted;
+    autoAimBox.checked = autoAimOn;
     document.getElementById('musicVal').textContent = musicVol.value + '%';
     document.getElementById('sfxVal').textContent = sfxVol.value + '%';
   }
@@ -272,6 +287,8 @@
     document.getElementById('endText').textContent = result === 'win'
       ? (world.teams.length > 2 ? 'Every enemy base is rubble.' : 'The enemy base is rubble.') + ' Your crew stacked its way to the top.'
       : 'Your base fell. Stack faster next time!';
+    if (world.sides) document.getElementById('endText').textContent = result === 'win'
+      ? 'Both enemy bases are rubble. You and your ally win together.' : 'Both your side\'s bases fell. Stack faster next time!';
     document.getElementById('endStats').textContent =
       world.difficulty.name + ' AI · time ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' · built ' + t.stats.built + ' · knocked out ' + t.stats.kills + ' · lost ' + t.stats.lost;
     endOv.classList.remove('hidden');
@@ -304,6 +321,17 @@
   /** End of a watched match: who was left standing, and how every team did. */
   function showWatchEnd() {
     var w = world.winner != null ? world.teams[world.winner] : null;
+    if (world.sides && w) {
+      // 2 vs 2: name both teams of the winning side
+      var side = world.teams.filter(function (t) { return world.sides[t.id] === world.sides[w.id]; });
+      document.getElementById('endTitle').textContent = side.map(function (t) { return t.name; }).join(' and ') + ' win!';
+      document.getElementById('endText').textContent = 'Both enemy bases fell after ' + clock(world.time) + '.';
+      document.getElementById('endStats').textContent = world.teams.map(function (t) {
+        return t.name + ' (' + t.brain.style.name + '): ' + t.stats.kills + ' KOs, built ' + t.stats.built;
+      }).join(' · ');
+      endOv.classList.remove('hidden');
+      return;
+    }
     document.getElementById('endTitle').textContent = w ? w.name + ' wins!' : 'Draw';
     document.getElementById('endText').textContent = w
       ? 'Last base standing after ' + clock(world.time) + ', playing ' + w.brain.style.name + '.'
@@ -319,7 +347,7 @@
     last = now;
     if (input.mouse.inside) aim = renderer.screenToGround(input.mouse.nx, input.mouse.ny);
     if (watching) renderer.camTarget = spec.update(world, dt, started && !paused ? input.move() : null);
-    else if (world.raid && !world.playerUnit()) {
+    else if ((world.raid || world.sides) && !world.playerUnit() && !world.teams[0].alive) {
       // your base fell and your squad is gone: follow the fight until the raid ends
       followT -= dt;
       if (followT <= 0 || !renderer.camTarget) { renderer.camTarget = CC.actionPoint(world); followT = 1.2; }

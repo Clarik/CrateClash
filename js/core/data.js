@@ -20,6 +20,11 @@
   CC.CRATE_ZONE = 27;         // crates land within this radius of the center
   CC.CARRY_SLOW = 0.8;        // carrying a crate: 20% slower
   CC.FOLLOW_KEEP = 0.2;
+  // a thief carrying a crate stolen from our pad is chased by up to `chasers` units while within `range` of our base
+  CC.THIEF_CHASE = { chasers: 2, range: 34 };
+  // auto aim for your unit: how often it looks for the closest enemy, how long a new target takes to line up
+  // (it leads a moving target as much as the AI does on Normal)
+  CC.AUTO_AIM = { scan: 0.15, settle: 0.25 };
   // an AI carrier drops its crate and fights back after this many hits in `secs` seconds, or after losing
   // this share of its health while carrying; not within `nearPad` of its own pad, where it finishes the delivery
   CC.CARRIER_FIGHT = { hits: 3, secs: 4, hurt: 0.25, nearPad: 4, fightFor: 8 };       // share of your squad that keeps fetching crates while the rest follow you

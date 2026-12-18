@@ -47,7 +47,8 @@
         <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></td><td>Move</td></tr>
         <tr><td>Mouse · Left click</td><td>Aim · shoot (hold), or swing a sword or hammer</td></tr>
         <tr><td><span class="key">F</span></td><td>Stab with your knife: locks on to the nearest enemy in front and lunges a step to reach it</td></tr>
-        <tr><td><span class="key">E</span> or right click</td><td>Pick up or drop a crate</td></tr>
+        <tr><td><span class="key">E</span> or right click</td><td>Pick up or drop a crate; on an enemy pad, steal its top crate</td></tr>
+        <tr><td><span class="key">I</span></td><td>Auto aim on or off: your gun shoots the closest enemy by itself (hold the mouse button to aim yourself)</td></tr>
         <tr><td><span class="key">B</span></td><td>Build from your pad</td></tr>
         <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Switch to another squad member</td></tr>
         <tr><td><span class="key">1</span>–<span class="key">6</span> · <span class="key">~</span></td><td>Add a build to your build list (by crate count) · remove the first one</td></tr>
@@ -102,6 +103,8 @@
       <label class="slider"><span>Music</span><input type="range" id="musicVol" min="0" max="100" step="5"><b id="musicVal"></b></label>
       <label class="slider"><span>Sound effects</span><input type="range" id="sfxVol" min="0" max="100" step="5"><b id="sfxVal"></b></label>
       <label class="check"><input type="checkbox" id="muteAll"> Mute all sound <span class="key">M</span></label>
+      <label class="check"><input type="checkbox" id="autoAim"> Auto aim: your gun shoots the closest enemy by itself <span class="key">I</span></label>
+      <p class="dim small">With auto aim on you only steer: a yellow ring shows its target. Hold the mouse button to aim and shoot yourself.</p>
       <p class="dim small">During a match <span class="key">U</span> turns the music off and on, and <span class="key">M</span> mutes everything. Your settings are kept for next time.</p>
       <button id="settingsBack">◂ Back <span class="key">Esc</span></button>
     </div>
