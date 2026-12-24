@@ -712,7 +712,8 @@
     if (!allowSteal) return null;
     for (var t = 0; t < world.teams.length; t++) {
       var et2 = world.teams[t];
-      if (et2.id === u.team || !et2.alive || !et2.pad.crates.length) continue;
+      // never an ally's pad (2 vs 2): its crates can't be taken, so the thief would just stand there
+      if (!world.hostile(u.team, et2.id) || !et2.alive || !et2.pad.crates.length) continue;
       var top = et2.pad.crates[et2.pad.crates.length - 1];
       if (crateTaken(world, u, top)) continue;
       var dd = CC.dist(u.x, u.z, et2.pad.x, et2.pad.z);

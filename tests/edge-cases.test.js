@@ -1,0 +1,35 @@
+// Corner cases found by playing thousands of random moves: each one used to go wrong.
+const test = require('node:test');
+const assert = require('node:assert');
+const CC = require('./load.js');
+
+function step(w, secs) { for (let i = 0; i < secs * 60; i++) w.update(1 / 60); }
+/** Put n crates on a team's pad. */
+function stack(w, team, n) {
+  for (let i = 0; i < n; i++) {
+    const c = { id: w.nextId++, kind: 'normal', x: team.pad.x, y: 0, z: team.pad.z, state: 'pad', vy: 0, carrier: null, padTeam: team.id };
+    w.crates.push(c);
+    team.pad.crates.push(c);
+  }
+}
+
+test("2 vs 2: AI thieves only go for enemy pads, never their ally's", () => {
+  const s = CC.defaultSetup();
+  s.mode = 'watch'; s.pairs = true;
+  const w = new CC.World({ seed: 2, spectator: true, difficulty: 'hard', teams: CC.makeTeams(s, 'hills', () => 0.5), startCrates: 0, homeCrates: 0 });
+  w.spawnCrate = () => null;                 // nothing on the field, so stealing is the only way to get a crate
+  w.time = CC.AI_ATTACK_AFTER + 1;
+  w.teams.forEach((t) => { t.brain.stealChance = 1; t.brain.targetSize = 6; });
+  let picks = 0;
+  for (let i = 0; i < 60 * 20; i++) {
+    w.teams.forEach((t) => { if (t.pad.crates.length < 2) stack(w, t, 2 - t.pad.crates.length); });
+    w.update(1 / 60);
+    w.units.forEach((u) => {
+      const c = u.crateTarget;
+      if (!c || c.state !== 'pad' || c.padTeam === u.team) return;
+      picks++;
+      assert.ok(w.hostile(u.team, c.padTeam), 'team ' + u.team + ' is after a crate on the pad of its ally ' + c.padTeam);
+    });
+  }
+  assert.ok(picks > 0, 'someone goes stealing');
+});
