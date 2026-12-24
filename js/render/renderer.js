@@ -29,8 +29,32 @@
     this.camera.updateProjectionMatrix();
   };
 
+  /** Marks geometries and materials that outlive a match (one set for the whole game), so freeing a scene leaves them alone. */
+  function keep(set) {
+    Object.keys(set).forEach(function (k) { set[k].userData.shared = true; });
+    return set;
+  }
+
+  /** Give an object's geometries, materials and shadow maps back to the graphics card, except the shared ones. */
+  function free(obj) {
+    obj.traverse(function (o) {
+      if (o.isLight && o.dispose) o.dispose();
+      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+      if (!o.material || o.material.userData.shared) return;
+      if (o.material.userData.ownMap) o.material.map.dispose();
+      o.material.dispose();
+    });
+  }
+
   /** Build the scene for a new world. */
   Renderer.prototype.build = function (world) {
+    // the last match's scene is freed once the new one has been drawn (see sync), so the shaders both use stay ready
+    if (this.oldScene) free(this.oldScene);
+    this.oldScene = this.scene || null;
+    // markers made when first needed belong to the scene they were made in: the new one gets its own
+    this.aimMark = this.bossMark = null;
+    this.thiefMarks = [];
+    this.shake = 0;
     var scene = this.scene = new THREE.Scene();
     var look = (CC.MAP && CC.MAP.look) || {};
     var sky = look.sky || SKY;
@@ -95,7 +119,12 @@
     this.reticle.add(rr);
     scene.add(this.reticle);
 
-    this.shotGeo = {
+    if (!this.shotGeo) this.makeShapes();
+  };
+
+  /** The shapes of shots and effects: the same in every match, so they are made once. */
+  Renderer.prototype.makeShapes = function () {
+    this.shotGeo = keep({
       small: new THREE.SphereGeometry(0.11, 8, 6),
       tiny: new THREE.SphereGeometry(0.08, 6, 4),
       big: new THREE.SphereGeometry(0.2, 10, 8),
@@ -106,8 +135,8 @@
       boltThin: new THREE.CylinderGeometry(0.06, 0.06, 0.7, 6).rotateX(Math.PI / 2),
       glow: new THREE.SphereGeometry(0.28, 8, 6),
       pellet: new THREE.SphereGeometry(0.06, 5, 4)
-    };
-    this.fxGeo = {
+    });
+    this.fxGeo = keep({
       ball: new THREE.SphereGeometry(1, 16, 10),
       ring: new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2),
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
@@ -118,7 +147,7 @@
       lane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
       // the marker over whoever the boss is hunting: a downward cone
       mark: new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI)
-    };
+    });
   };
 
   Renderer.prototype.buildGround = function (scene, world) {
@@ -165,6 +194,7 @@
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geo.computeVertexNormals();
     var ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, vertexColors: true }));
+    ground.material.userData.ownMap = true;
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
@@ -266,7 +296,7 @@
       if (o.chev) o.chev.quaternion.copy(self.camera.quaternion);
     });
     this.unitObjs.forEach(function (o, id) {
-      if (!seen[id]) { self.scene.remove(o.root); o.model.torsoMat.dispose(); self.unitObjs.delete(id); }
+      if (!seen[id]) { self.scene.remove(o.root); free(o.root); self.unitObjs.delete(id); }
     });
 
     this.syncBossMark(world);
@@ -286,7 +316,7 @@
       else o.group.rotation.z = 0;
     });
     this.crateObjs.forEach(function (o, id) {
-      if (!seenC[id]) { self.scene.remove(o.group); self.crateObjs.delete(id); }
+      if (!seenC[id]) { self.scene.remove(o.group); free(o.group); self.crateObjs.delete(id); }
     });
 
     // shots
@@ -338,6 +368,7 @@
     this.updateWeather(world, dt, player);
     this.updateCamera(world, dt, player);
     this.gl.render(this.scene, this.camera);
+    if (this.oldScene) { free(this.oldScene); this.oldScene = null; }
   };
 
   Renderer.prototype.updateCamera = function (world, dt, player) {
@@ -389,6 +420,7 @@
       sh.moveTo(-0.26, 0); sh.lineTo(0, 0.16); sh.lineTo(0.26, 0); sh.lineTo(0.26, 0.09); sh.lineTo(0, 0.25); sh.lineTo(-0.26, 0.09); sh.lineTo(-0.26, 0);
       this.chevGeo = new THREE.ShapeGeometry(sh);
       this.chevMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, depthWrite: false, side: THREE.DoubleSide });
+      keep({ geo: this.chevGeo, mat: this.chevMat });
     }
     var g = new THREE.Group();
     for (var i = 0; i < o.rank; i++) {
@@ -505,7 +537,6 @@
 
   /** A spinning marker, in the robbed team's colour, over anyone carrying a stolen crate, so defenders can chase. */
   Renderer.prototype.syncThiefMarks = function (world) {
-    if (!this.thiefMarks) this.thiefMarks = [];
     var n = 0;
     for (var i = 0; i < world.units.length; i++) {
       var u = world.units[i];

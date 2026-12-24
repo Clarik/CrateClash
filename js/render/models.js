@@ -12,6 +12,7 @@
       matCache[key] = new THREE.MeshStandardMaterial(Object.assign({
         color: color, roughness: 0.75, metalness: 0.05, flatShading: true
       }, opts || {}));
+      matCache[key].userData.shared = true; // kept between matches (see free in renderer.js)
     }
     return matCache[key];
   }
@@ -344,6 +345,7 @@
     if (!crateMats[kind]) {
       var tex = kind === 'repair' ? kitTexture() : (kind === 'armory' ? armoryTexture() : crateTexture());
       crateMats[kind] = new THREE.MeshStandardMaterial({ map: tex, roughness: kind === 'armory' ? 0.5 : 0.9, metalness: kind === 'armory' ? 0.4 : 0 });
+      crateMats[kind].userData.shared = true;
     }
     var m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), crateMats[kind]));
     g.add(m);

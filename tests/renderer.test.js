@@ -1,0 +1,88 @@
+// The renderer between matches: markers show in every match, and the last match's scene is given back to the graphics card.
+const test = require('node:test');
+const assert = require('node:assert');
+const CC = require('./load.js');
+
+const noop = () => {};
+const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
+globalThis.document = globalThis.document || { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+globalThis.window = globalThis.window || { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720 };
+const warn = console.warn; console.warn = noop; // three.min.js prints a notice about its file name
+const THREE = globalThis.THREE = require('../js/vendor/three.min.js');
+console.warn = warn;
+THREE.WebGLRenderer = function () { this.shadowMap = {}; };
+THREE.WebGLRenderer.prototype = { setPixelRatio: noop, setSize: noop, render: noop };
+require('../js/render/models.js');
+require('../js/render/renderer.js');
+
+function match(opts) { return new CC.World(Object.assign({ seed: 7, noAI: true, autoAim: true }, opts)); }
+function newRenderer() { return new CC.Renderer({ clientWidth: 1280, clientHeight: 720 }); }
+function run(r, w, secs) { for (let i = 0; i < secs * 60; i++) { w.update(1 / 60); r.handleEvents(w, w.drainEvents()); if (i % 6 === 0) r.sync(w, 0.1, null); } }
+/** Every geometry in a scene, once. */
+function shapes(scene) { const s = new Set(); scene.traverse((o) => { if (o.geometry) s.add(o.geometry); }); return s; }
+
+test('renderer: the auto-aim ring, the thief marker and the boss marker show in the second match too', () => {
+  const r = newRenderer();
+  for (let n = 1; n <= 3; n++) {
+    const w = match();
+    r.build(w);
+    const me = w.playerUnit(), foe = w.teamUnits(1, true)[0];
+    foe.x = me.x + 5; foe.z = me.z;
+    const c = w.crates[0]; c.state = 'carried'; c.carrier = foe; foe.carrying = c; c.stolenFrom = 0;
+    run(r, w, 0.5);
+    assert.ok(r.aimMark.visible && r.aimMark.parent === r.scene, 'auto-aim ring in match ' + n);
+    assert.ok(r.thiefMarks.length === 1 && r.thiefMarks[0].visible && r.thiefMarks[0].parent === r.scene, 'thief marker in match ' + n);
+  }
+  for (let n = 1; n <= 2; n++) {
+    const w = new CC.World({ seed: 7, raid: true });
+    w.time = CC.BOSS.arriveAt;
+    r.build(w);
+    run(r, w, 1);
+    assert.ok(r.bossMark.visible && r.bossMark.parent === r.scene, 'boss marker in raid ' + n);
+  }
+});
+
+test('renderer: a new match frees the old scene, but not the shapes every match shares', () => {
+  const r = newRenderer();
+  const w = match();
+  r.build(w);
+  run(r, w, 0.5);
+  const old = shapes(r.scene);
+  const freed = new Set();
+  old.forEach((g) => g.addEventListener('dispose', () => freed.add(g)));
+  let shadow = 0;
+  r.sun.shadow.map = { dispose: () => { shadow++; } };
+  const groundMat = r.ground.material;
+  let ground = 0, texture = 0;
+  groundMat.addEventListener('dispose', () => { ground++; });
+  groundMat.map.dispose = () => { texture++; };
+  const next = match({ seed: 8 });
+  r.build(next);
+  assert.strictEqual(freed.size, 0, 'the old scene is kept until the new one has been drawn');
+  r.sync(next, 0.1, null);
+  old.forEach((g) => assert.strictEqual(freed.has(g), !g.userData.shared, 'freed unless shared'));
+  assert.ok(freed.size > 100, 'most of the old scene is freed: ' + freed.size);
+  assert.deepStrictEqual([shadow, ground, texture], [1, 1, 1], 'shadow map, ground material and ground texture');
+  // two setup changes before a frame is drawn: neither scene is forgotten
+  const mid = shapes(r.scene);
+  let midFreed = 0;
+  mid.forEach((g) => { if (!g.userData.shared) g.addEventListener('dispose', () => { midFreed++; }); });
+  r.build(match({ seed: 9 }));
+  r.build(match({ seed: 10 }));
+  assert.ok(midFreed > 100, 'a scene replaced twice in a row is freed');
+});
+
+test('renderer: a unit that falls and a crate that is used up take their shapes with them', () => {
+  const r = newRenderer();
+  const w = match();
+  r.build(w);
+  run(r, w, 0.2);
+  const foe = w.teamUnits(1, true)[0], crate = w.crates[0];
+  const gone = [r.unitObjs.get(foe.id).root, r.crateObjs.get(crate.id).group].map((o) => shapes(o));
+  const freed = new Set();
+  gone.forEach((s) => s.forEach((g) => g.addEventListener('dispose', () => freed.add(g))));
+  w.damageUnit(foe, 1e6, 0);
+  w.crates.splice(w.crates.indexOf(crate), 1);
+  run(r, w, 0.2);
+  gone.forEach((s, i) => assert.ok([...s].every((g) => freed.has(g)), (i ? 'crate' : 'unit') + ' shapes are freed'));
+});
