@@ -31,7 +31,7 @@ A one-line **shortcut bar** along the bottom of the screen lists the main keys (
 | U | Music on or off (volumes in ⚙ Settings) |
 | H | Show or hide the help panel (how to play, every key, weapons, Boss Raid) |
 | K | Hide or show the shortcut bar |
-| P or Esc | Pause menu |
+| P or Esc | Pause menu (a match you are playing also pauses when you switch to another window or tab) |
 | R | Restart the match with the same setup (asks first) |
 | T | Leave the match and go back to team setup (asks first) |
 

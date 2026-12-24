@@ -234,6 +234,8 @@ if (preset && preset[1] === 'watch') {
   want(/Free camera/.test(bar.innerHTML), 'WASD should free the camera');
   key('f', true); key('f', false); frames(2);
   want(/Following the action/.test(bar.innerHTML), 'F should follow the action');
+  (listeners.blur || []).forEach(function (f) { f({}); });
+  want(hidden('pauseOv'), 'a watched match carries on when you switch to another window');
   key(' ', true); key(' ', false); frames(2);
   want(/Carry on/.test(bar.innerHTML), 'Space should hold the match');
   key(' ', true); key(' ', false);
@@ -308,6 +310,14 @@ expect(!hidden('confirmOv'), 'R should ask before restarting');
 key('n', true); key('n', false);
 expect(hidden('confirmOv') && hidden('pauseOv'), 'No should go back to the match');
 frames(30);
+// switching to another window pauses the match, and changes nothing when it is paused already
+function blur() { (listeners.blur || []).forEach(function (f) { f({}); }); }
+blur();
+expect(!hidden('pauseOv'), 'switching away should pause the match');
+blur();
+expect(!hidden('pauseOv'), 'and it stays paused');
+key('p', true); key('p', false);
+expect(hidden('pauseOv'), 'P carries on');
 key('p', true); key('p', false);
 document.getElementById('restartBtn').fire('click');
 expect(!hidden('confirmOv') && hidden('pauseOv'), 'Restart button should ask');

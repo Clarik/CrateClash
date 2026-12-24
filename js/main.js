@@ -93,6 +93,11 @@
     pauseOv.classList.toggle('hidden', !paused);
   }
 
+  // switching to another window or tab pauses a match you play, so your unit isn't left standing there; one you watch carries on
+  function lookedAway() { if (!paused && !watching) setPaused(true); }
+  window.addEventListener('blur', lookedAway);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) lookedAway(); });
+
   // --- resets, each behind a yes/no question so a stray key press can't throw a match away ---
   var confirmOv = document.getElementById('confirmOv');
   var confirmYes = null, confirmNo = null;
