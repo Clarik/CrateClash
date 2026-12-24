@@ -3,10 +3,20 @@
   'use strict';
   var CC = root.CC || (root.CC = {});
 
-  /** True when a key press is going into a text box (team names), so game keys leave it alone. */
+  /**
+   * True when a key press belongs to a form control, so game keys leave it alone: any key in a text box
+   * (team names), but only the keys that work the control itself on a slider or tick box (Settings).
+   */
   CC.typing = function (e) {
     var t = e && e.target;
+    if (t && t.tagName === 'INPUT' && /^(range|checkbox)$/.test(t.type || '')) return /^( |Tab|Home|End|Page|Arrow)/.test(e.key || '');
     return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+  };
+
+  /** True for a key press the game should not act on: typing, or a browser shortcut such as Ctrl+R (AltGr just types a character). */
+  CC.ignoreKey = function (e) {
+    if (CC.typing(e)) return true;
+    return !!(e.ctrlKey || e.metaKey || e.altKey) && !(e.getModifierState && e.getModifierState('AltGraph'));
   };
 
   function Input(canvas, actions) {
@@ -18,7 +28,7 @@
     var self = this;
 
     window.addEventListener('keydown', function (e) {
-      if (CC.typing(e)) return;
+      if (CC.ignoreKey(e)) return;
       var k = e.key.toLowerCase();
       if (e.key === 'Tab') e.preventDefault();
       if (k === ' ' || k.indexOf('arrow') === 0) e.preventDefault();

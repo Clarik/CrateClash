@@ -127,6 +127,23 @@ if (process.argv[4] === 'setup') {
   document.getElementById('settingsBtn').fire('click');
   key('Escape', true); key('Escape', false);
   if (!hidden('settingsOv')) throw new Error('Esc should close Settings');
+  // the slider or box you just used keeps the keyboard: Esc and M still work there, but its own keys are left to it
+  var slider = { tagName: 'INPUT', type: 'range' }, box2 = { tagName: 'INPUT', type: 'checkbox' }, kept = 0;
+  document.getElementById('settingsBtn').fire('click');
+  key('ArrowLeft', true, { target: slider, preventDefault: function () { kept++; } });
+  key(' ', true, { target: box2, preventDefault: function () { kept++; } });
+  if (kept) throw new Error('arrows and Space belong to the slider and the box');
+  key('m', true, { target: slider });
+  if (store['crateclash.muted'] !== '1') throw new Error('M should mute with a slider in focus');
+  key('m', true, { target: slider, repeat: true });
+  if (store['crateclash.muted'] !== '1') throw new Error('holding M should not flicker');
+  key('m', true, { target: slider });
+  key('Escape', true, { target: slider });
+  if (!hidden('settingsOv')) throw new Error('Esc should close Settings with a slider in focus');
+  document.getElementById('settingsBtn').fire('click');
+  key('Enter', true, { target: box2 });
+  key('p', true); // would open the pause menu if a match had started
+  if (!hidden('settingsOv') || !hidden('pauseOv')) throw new Error('Enter should close Settings, not start the match');
   console.log('setup ' + store['crateclash.setup']);
 }
 if (preset && /raid/.test(preset[1])) {
@@ -277,6 +294,15 @@ expect(hidden('keyBar') && store['crateclash.keybar'] === 'hidden', 'K should hi
 key('k', true); key('k', false);
 expect(!hidden('keyBar'), 'K should show it again');
 console.log('key bar ok');
+key('r', true, { ctrlKey: true }); key('t', true, { metaKey: true }); key('p', true, { altKey: true });
+expect(hidden('confirmOv') && hidden('pauseOv'), 'browser shortcuts such as Ctrl+R should not reach the game');
+key('p', true); key('p', false);
+document.getElementById('pauseSettingsBtn').fire('click');
+key('r', true); key('t', true);
+expect(hidden('confirmOv') && !hidden('settingsOv'), 'R and T should do nothing behind Settings');
+key('Escape', true);
+expect(hidden('settingsOv') && !hidden('pauseOv'), 'Esc goes from Settings back to the pause menu');
+key('p', true); key('p', false);
 key('r', true); key('r', false);
 expect(!hidden('confirmOv'), 'R should ask before restarting');
 key('n', true); key('n', false);

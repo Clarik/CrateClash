@@ -187,16 +187,17 @@
       if (!started || !title.classList.contains('hidden')) { setupScreen.closeMore(); return; }
       setPaused(!paused);
     },
-    restart: function () { if (!confirmYes) askRestart(); },
-    toSetup: function () { if (!confirmYes) askSetup(); },
-    start: function () { if (answer(true)) return; if (!started || ended) start(); },
+    // Settings in front: only its own keys work, so R or T cannot start something behind it, and Enter closes it like Back
+    restart: function () { if (!confirmYes && !settingsOpen()) askRestart(); },
+    toSetup: function () { if (!confirmYes && !settingsOpen()) askSetup(); },
+    start: function () { if (answer(true) || closeSettings()) return; if (!started || ended) start(); },
     yes: function () { answer(true); },
     no: function () { answer(false); },
     zoom: function (dir) { renderer.zoom = CC.clamp(renderer.zoom + dir * 0.08, 0.6, watching ? 2.4 : 1.5); }
   });
   window.addEventListener('keydown', function (e) {
     sound.unlock();
-    if (CC.typing(e)) return;
+    if (CC.ignoreKey(e) || e.repeat) return;
     if (e.key.toLowerCase() === 'm') {
       var muted = sound.toggle();
       showSettings();
@@ -244,8 +245,9 @@
     showSettings();
     settingsOv.classList.remove('hidden');
   }
+  function settingsOpen() { return !settingsOv.classList.contains('hidden'); }
   function closeSettings() {
-    if (settingsOv.classList.contains('hidden')) return false;
+    if (!settingsOpen()) return false;
     settingsOv.classList.add('hidden');
     if (settingsFromPause && paused) pauseOv.classList.remove('hidden');
     return true;
