@@ -1663,7 +1663,12 @@
     if (this.endless) this.updateEndlessBases(dt);
     if (this.spectator && !this.raid && !this.endless && this.time >= CC.OVERTIME) {
       if (!this.overtime) { this.overtime = true; this.emit('overtime', {}); }
-      for (i = 0; i < this.teams.length; i++) if (this.teams[i].alive) this.teams[i].hq.hp -= CC.OVERTIME_DECAY * dt;
+      for (i = 0; i < this.teams.length; i++) {
+        var worn = this.teams[i];
+        if (!worn.alive || worn.hq.hp <= 0) continue; // already knocked out this tick
+        worn.hq.hp -= CC.OVERTIME_DECAY * dt;
+        if (worn.hq.hp <= 0) { worn.hq.hp = 0; this.emit('hqDestroyed', { team: worn.id, by: null, x: worn.hq.x, z: worn.hq.z, crumbled: true }); }
+      }
     }
 
     var last = this.unitById(this.playerUnitId);

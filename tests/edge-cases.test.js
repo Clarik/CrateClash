@@ -111,3 +111,16 @@ test('auto aim: with nobody to shoot, your unit faces the way it walks and keeps
   step(w, 0.3);
   assert.ok(off(Math.atan2(foe.x - u.x, foe.z - u.z)) < 0.3, 'turns to the enemy');
 });
+
+test('overtime: a base that crumbles away says so once, and two going together is a draw', () => {
+  const w = new CC.World({ seed: 5, spectator: true, noAI: true, noTurrets: true, teams: CC.makeTeams(Object.assign(CC.defaultSetup(), { aiTeams: 2, mode: 'watch' }), 'hills') });
+  const names = (id) => seen.filter((e) => e.type === 'hqDestroyed' && e.team === id);
+  let seen = [];
+  w.time = CC.OVERTIME;
+  w.units.forEach((u) => { u.role = 'hold'; });
+  w.teams[2].hq.hp = 3; w.teams[0].hq.hp = 30; w.teams[1].hq.hp = 30;
+  for (let i = 0; i < 60 * 8 && !w.result; i++) { w.update(1 / 60); seen = seen.concat(w.drainEvents()); w.teams[1].hq.hp = Math.min(w.teams[1].hq.hp, w.teams[0].hq.hp); w.teams[0].hq.hp = Math.min(w.teams[1].hq.hp, w.teams[0].hq.hp); }
+  w.teams.forEach((t) => { assert.strictEqual(names(t.id).length, 1, t.name + ' says it once'); assert.strictEqual(names(t.id)[0].crumbled, true); assert.strictEqual(t.hq.hp, 0); });
+  assert.strictEqual(w.result, 'over');
+  assert.strictEqual(w.winner, null, 'the last two fell in the same moment: a draw');
+});

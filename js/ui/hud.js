@@ -236,7 +236,7 @@
           if (e.endless) {
             this.log(teamTag(t) + ' base knocked out' + (e.by != null ? ' by ' + teamTag(world.teamOf(e.by)) : '') + ', back in ' + CC.ENDLESS.downTime + ' s');
             if (e.team === 0 && !this.watching) this.notice('Your base is knocked out! Back in ' + CC.ENDLESS.downTime + ' s');
-          } else this.log(teamTag(t) + ' base destroyed!');
+          } else this.log(teamTag(t) + (e.crumbled ? ' base crumbled away' : ' base destroyed!'));
           break;
         case 'hqOnline':
           this.log(teamTag(t) + ' base is back up', true);
