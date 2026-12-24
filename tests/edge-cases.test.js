@@ -33,3 +33,25 @@ test("2 vs 2: AI thieves only go for enemy pads, never their ally's", () => {
   }
   assert.ok(picks > 0, 'someone goes stealing');
 });
+
+test('versus and 2 vs 2: a crate dropped on the pad of a team that is out stays on the ground', () => {
+  for (const pairs of [false, true]) {
+    const s = CC.defaultSetup();
+    s.aiTeams = 3; s.pairs = pairs;
+    const w = new CC.World({ seed: 3, noAI: true, teams: CC.makeTeams(s, 'hills', () => 0.5) });
+    const out = w.teams[2];
+    stack(w, out, 3);
+    w.damageHq(out, 1e6, 0);
+    step(w, 0.1);
+    assert.strictEqual(out.alive, false);
+    assert.strictEqual(w.crates.filter((c) => c.state === 'pad').length, 0, 'its stack spills onto the ground');
+    const u = w.playerUnit(), c = w.crates.find((k) => k.state === 'ground');
+    c.x = u.x; c.z = u.z;
+    assert.ok(w.playerToggleCarry(), 'picked up');
+    u.x = out.pad.x; u.z = out.pad.z;
+    w.playerToggleCarry();
+    assert.strictEqual(c.state, 'ground');
+    assert.strictEqual(out.pad.crates.length, 0);
+    assert.ok(w.playerToggleCarry(), 'and it can be picked up again');
+  }
+});

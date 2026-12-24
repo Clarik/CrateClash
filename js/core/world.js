@@ -440,8 +440,8 @@
   World.prototype.padAt = function (x, z) {
     for (var i = 0; i < this.teams.length; i++) {
       var p = this.teams[i].pad;
-      // a fallen base's pad is gone
-      if (CC.dist(x, z, p.x, p.z) <= p.r && (this.teams[i].alive || !this.raid)) return p;
+      // the pad of a team that is out is gone: a crate dropped there lands on the ground, where anyone can use it
+      if (this.teams[i].alive && CC.dist(x, z, p.x, p.z) <= p.r) return p;
     }
     return null;
   };
