@@ -124,3 +124,32 @@ test('overtime: a base that crumbles away says so once, and two going together i
   assert.strictEqual(w.result, 'over');
   assert.strictEqual(w.winner, null, 'the last two fell in the same moment: a draw');
 });
+
+test('tanks go around their own turrets instead of wedging between turret and base, on every arena', () => {
+  CC.MAP_KEYS.forEach((map) => {
+    const w = new CC.World({ seed: 4, noAI: true, map: map, startUnits: 0, startCrates: 0, homeCrates: 0, teams: CC.makeTeams(Object.assign(CC.defaultSetup(), { aiTeams: 3, map: map }), map, () => 0.5) });
+    w.checkTeams = () => {}; w.updateReinforcements = () => {}; w.updateHqGun = () => {}; w.units = [];
+    w.teams.forEach((t) => t.turretSlots.forEach((s) => { s.used = w.spawnUnit(t.id, 'turret', s.x, s.z); }));
+    w.teams.forEach((t) => {
+      // from behind the base (where the hurt go to heal) out to the pad
+      const tank = w.spawnUnit(t.id, 'tank', t.hq.x - t.dir.x * 3.6, t.hq.z - t.dir.z * 3.6);
+      w.setMove(tank, t.pad.x, t.pad.z, 1.5);
+      for (let i = 0; i < 60 * 20 && tank.moveTo; i++) { w.moveUnit(tank, 1 / 60); w.separate(); w.resolveSolids(tank); }
+      assert.ok(!tank.moveTo, map + ', ' + t.name + ': the tank stopped at ' + tank.x.toFixed(1) + ', ' + tank.z.toFixed(1));
+      w.killUnit(tank, null);
+      w.units = w.units.filter((u) => u.alive);
+    });
+  });
+});
+
+test('routes open up again when a turret is knocked out', () => {
+  const w = new CC.World({ seed: 4, noAI: true, map: 'hills', startUnits: 0, startCrates: 0, homeCrates: 0 });
+  const t = w.teams[0], s = t.turretSlots[2], u = w.teamUnits(0, true)[0] || w.spawnUnit(0, 'trooper', t.pad.x, t.pad.z);
+  const open = () => !w.gridFor(u).isBlocked(s.x, s.z);
+  assert.ok(open());
+  const turret = w.spawnUnit(0, 'turret', s.x, s.z);
+  assert.ok(!open(), 'a turret stands in the way');
+  assert.ok(!w.grid.isBlocked(s.x, s.z), 'the arena itself is unchanged');
+  w.killUnit(turret, null);
+  assert.ok(open(), 'and is gone again');
+});

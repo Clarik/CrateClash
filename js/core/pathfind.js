@@ -26,6 +26,22 @@
     }
   }
 
+  /** This grid with round things standing on it as well ({x, z, radius}, such as turrets), keeping `clear` away from their edges. */
+  Grid.prototype.withRound = function (things, clear) {
+    var g = Object.create(Grid.prototype);
+    g.size = this.size; g.cell = this.cell; g.half = this.half; g.n = this.n;
+    g.blocked = this.blocked.slice();
+    for (var i = 0; i < things.length; i++) {
+      var t = things[i], r = t.radius + clear;
+      var a = this.cellOf(t.x - r, t.z - r), b = this.cellOf(t.x + r, t.z + r);
+      for (var cz = a.cz; cz <= b.cz; cz++) for (var cx = a.cx; cx <= b.cx; cx++) {
+        var w = this.worldOf(cx, cz);
+        if (CC.dist(w.x, w.z, t.x, t.z) < r) g.blocked[cz * this.n + cx] = 1;
+      }
+    }
+    return g;
+  };
+
   Grid.prototype.cellOf = function (x, z) {
     var cx = Math.floor((x + this.half) / this.cell);
     var cz = Math.floor((z + this.half) / this.cell);

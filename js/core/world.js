@@ -200,6 +200,7 @@
       kills: 0, rank: 0, baseHp: t.hp
     };
     this.units.push(u);
+    if (u.static) this.routes = null;
     return u;
   };
 
@@ -220,11 +221,18 @@
     u.moveTo = { x: x, z: z, stop: stop || 0.4 };
   };
 
-  /** The grid a unit plans its way on: tanks keep their own width clear of walls, so they don't wedge between trees. */
+  /**
+   * The grid a unit plans its way on: walls and the turrets that stand right now. Tanks keep their own width clear of
+   * both, so they don't wedge between trees or between a base and its turret.
+   */
   World.prototype.gridFor = function (u) {
-    if (u.radius <= 1) return this.grid;
-    if (!this.wideGrid) this.wideGrid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_TYPES.tank.radius);
-    return this.wideGrid;
+    var routes = this.routes;
+    if (!routes) { // a turret was built or knocked out since the last look
+      if (!this.wideGrid) this.wideGrid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_TYPES.tank.radius);
+      var turrets = this.units.filter(function (t) { return t.static && t.alive; });
+      routes = this.routes = { normal: this.grid.withRound(turrets, CC.UNIT_INFLATE), wide: this.wideGrid.withRound(turrets, CC.UNIT_TYPES.tank.radius) };
+    }
+    return u.radius > 1 ? routes.wide : routes.normal;
   };
 
   /** Waypoints from a unit to (x, z): straight there when nothing is in the way. */
@@ -232,8 +240,8 @@
     var grid = this.gridFor(u), goal = { x: x, z: z };
     if (grid.lineClear(u.x, u.z, x, z)) return [goal];
     var path = grid.findPath(u.x, u.z, x, z);
-    // a spot too close to a wall for a tank's planned way: go around as planned, then nose in as near as it fits
-    if (path && grid !== this.grid && grid.isBlocked(x, z) && !this.grid.isBlocked(x, z)) path.push(goal);
+    // a spot too close to a wall or a turret for the planned way: go around as planned, then nose in as near as it fits
+    if (path && grid.isBlocked(x, z) && !this.grid.isBlocked(x, z)) path.push(goal);
     return path || this.grid.findPath(u.x, u.z, x, z) || [goal];
   };
 
@@ -1220,6 +1228,7 @@
   World.prototype.killUnit = function (u, byTeam, src) {
     if (!u.alive) return;
     u.alive = false;
+    if (u.static) this.routes = null;
     u.hp = 0;
     if (u.carrying) {
       var c = u.carrying;
