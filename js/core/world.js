@@ -1485,6 +1485,7 @@
 
   World.prototype.setSquadOrder = function (order) {
     if (this.spectator || CC.ORDERS.indexOf(order) < 0) return false;
+    if (this.sides && !this.teams[0].alive) { this.emit('notice', { text: 'Your squad fights for your ally now' }); return false; }
     this.teams[0].squadOrder = order;
     this.emit('order', { order: order });
     return true;

@@ -55,3 +55,39 @@ test('versus and 2 vs 2: a crate dropped on the pad of a team that is out stays 
     assert.ok(w.playerToggleCarry(), 'and it can be picked up again');
   }
 });
+
+test('Boss Raid: your squad still follows orders after your base has fallen', () => {
+  const w = new CC.World({ seed: 5, raid: true });
+  w.time = CC.BOSS.arriveAt - 0.5;
+  step(w, 1);
+  assert.ok(w.boss, 'the boss is here');
+  w.boss.hp = w.boss.maxHp = 1e6;
+  w.damageHq(w.teams[0], 1e6, CC.BOSS_TEAM);
+  w.teamUnits(0, true).forEach((u) => { u.hp = u.maxHp = 1e6; });
+  const squad = () => w.teamUnits(0, true).filter((u) => u !== w.playerUnit()).map((u) => u.role);
+  step(w, 0.5);
+  assert.ok(!w.teams[0].alive && squad().length >= 3);
+  assert.ok(squad().every((r) => r === 'attack'), 'they go for the boss: ' + squad());
+  w.setSquadOrder('follow');
+  step(w, 0.5);
+  assert.ok(squad().every((r) => r === 'follow'), 'Follow me: ' + squad());
+  w.cyclePlayerUnit();
+  step(w, 0.5);
+  assert.ok(squad().every((r) => r === 'follow'), 'the unit you leave falls in too: ' + squad());
+  w.setSquadOrder('attack');
+  step(w, 0.5);
+  assert.ok(squad().every((r) => r === 'attack'), 'Attack: ' + squad());
+});
+
+test('2 vs 2: after your base falls your squad is your ally\'s, and an order says so', () => {
+  const s = CC.defaultSetup();
+  s.pairs = true; s.aiTeams = 3;
+  const w = new CC.World({ seed: 3, teams: CC.makeTeams(s, 'hills', () => 0.5) });
+  w.damageHq(w.teams[0], 1e6, 2);
+  step(w, 0.1);
+  w.drainEvents();
+  const before = w.teams[0].squadOrder;
+  assert.strictEqual(w.setSquadOrder('attack'), false);
+  assert.strictEqual(w.teams[0].squadOrder, before);
+  assert.ok(w.drainEvents().some((e) => e.type === 'notice' && /ally/.test(e.text)));
+});

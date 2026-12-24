@@ -418,6 +418,16 @@
     });
   };
 
+  /**
+   * Boss Raid, your base has fallen: with no base or pad left, Follow me keeps your squad beside you and
+   * every other order sends it at the boss.
+   */
+  AI.fallenOrders = function (world, team) {
+    var follow = team.squadOrder === 'follow' && world.playerUnit();
+    var role = follow ? 'follow' : (attackAlive(world, CC.BOSS_TEAM) ? 'attack' : 'defend');
+    world.teamUnits(team.id, true).forEach(function (u) { if (!world.isPlayerControlled(u)) u.role = role; });
+  };
+
   /** Is the side a wave is aimed at still there? (In Boss Raid that is the boss.) */
   function attackAlive(world, id) {
     if (id === CC.BOSS_TEAM) return !!(world.boss && world.boss.alive);
@@ -1102,11 +1112,14 @@
   AI.update = function (world, dt) {
     for (var t = 0; t < world.teams.length; t++) {
       var team = world.teams[t];
-      if (!team.alive || !team.brain) continue;
+      if (!team.brain) continue;
+      // your squad still listens to you after your base has fallen in a raid
+      var fallen = !team.alive;
+      if (fallen && !(world.raid && !aiControlled(world, team))) continue;
       team.brain.thinkT -= dt;
       if (team.brain.thinkT <= 0) {
         team.brain.thinkT = THINK;
-        AI.thinkTeam(world, team);
+        if (fallen) AI.fallenOrders(world, team); else AI.thinkTeam(world, team);
       }
     }
     for (var i = 0; i < world.units.length; i++) {
