@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #teams .team { margin: 2px 0 6px; }
 #teams .team.out { opacity: 0.45; text-decoration: line-through; }
 #teams .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-#teams .row { font-weight: 600; }
+#teams .row { font-weight: 600; overflow-wrap: anywhere; }
 #teams .right { font-weight: 400; color: #cfd6df; }
 
 #minimap { position: absolute; top: 12px; right: 12px; width: 180px; height: 180px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.35); }
