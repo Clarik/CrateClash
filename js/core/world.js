@@ -245,6 +245,17 @@
     return path || this.grid.findPath(u.x, u.z, x, z) || [goal];
   };
 
+  /**
+   * Is a unit at this turning point of its way? Within 0.6 is close enough, or touching it while another unit is in the
+   * way: two tanks making for the same point from either side would otherwise push against each other for good.
+   */
+  World.prototype.atWaypoint = function (u, wp) {
+    var d = CC.dist(u.x, u.z, wp.x, wp.z);
+    if (d < 0.6) return true;
+    if (d > u.radius + 0.05) return false;
+    return this.units.some(function (v) { return v !== u && v.alive && CC.dist(u.x, u.z, v.x, v.z) < u.radius + v.radius + 0.1; });
+  };
+
   World.prototype.nextWaypoint = function (u, dt) {
     var g = u.moveTo;
     if (!g) return null;
@@ -257,7 +268,7 @@
       u.repathT = 1.0 + this.rng.next() * 0.6;
     }
     var wp = u.path[u.pathIdx];
-    while (wp && u.pathIdx < u.path.length - 1 && CC.dist(u.x, u.z, wp.x, wp.z) < 0.6) {
+    while (wp && u.pathIdx < u.path.length - 1 && this.atWaypoint(u, wp)) {
       u.pathIdx++;
       wp = u.path[u.pathIdx];
     }
@@ -326,6 +337,21 @@
     u.z = CC.clamp(u.z, -lim, lim);
   };
 
+  /**
+   * Two friendly tanks touching where there may be no room to pass (on a bridge, behind a base): which one backs off?
+   * One that stands still or came home to heal makes room for one driving out; otherwise the one built first does.
+   * Your own tank never gives way. null when neither drives into the other. (nx, nz) points from a to b.
+   */
+  World.prototype.tankGivesWay = function (a, b, nx, nz) {
+    var aPushes = a.vx * nx + a.vz * nz > 0.5, bPushes = b.vx * nx + b.vz * nz < -0.5;
+    if (!aPushes && !bPushes) return null;
+    if (this.isPlayerControlled(a)) return b;
+    if (this.isPlayerControlled(b)) return a;
+    if (aPushes !== bPushes) return aPushes ? b : a;
+    if (a.retreating !== b.retreating) return a.retreating ? a : b;
+    return a.id < b.id ? a : b;
+  };
+
   World.prototype.separate = function () {
     var us = this.units;
     for (var i = 0; i < us.length; i++) {
@@ -345,6 +371,10 @@
         var sa = a.static || a.type === 'boss', sb = b.static || b.type === 'boss';
         var wa = sa ? (sb ? 0.5 : 0) : (sb ? 1 : 0.5);
         var wb = sb ? (sa ? 0.5 : 0) : (sa ? 1 : 0.5);
+        if (a.radius > 1 && b.radius > 1 && !sa && !sb && !this.hostile(a.team, b.team)) {
+          var givesWay = this.tankGivesWay(a, b, nx, nz);
+          if (givesWay) { wa = givesWay === a ? 1 : 0; wb = 1 - wa; }
+        }
         a.x -= nx * push * wa; a.z -= nz * push * wa;
         b.x += nx * push * wb; b.z += nz * push * wb;
       }

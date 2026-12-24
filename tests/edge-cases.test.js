@@ -153,3 +153,44 @@ test('routes open up again when a turret is knocked out', () => {
   w.killUnit(turret, null);
   assert.ok(open(), 'and is gone again');
 });
+
+test('two tanks making for the same turning point from either side do not push against each other for good', () => {
+  const w = new CC.World({ seed: 4, noAI: true, map: 'river', startUnits: 0, startCrates: 0, homeCrates: 0 });
+  w.checkTeams = () => {}; w.updateReinforcements = () => {}; w.updateHqGun = () => {}; w.units = [];
+  // both beside the river, on their way across the bridge
+  const tanks = [w.spawnUnit(0, 'tank', 12.45, 4.25), w.spawnUnit(0, 'tank', 12.52, 1.75)];
+  tanks.forEach((t) => w.setMove(t, 25, -25, 6));
+  for (let i = 0; i < 60 * 30 && tanks.some((t) => t.moveTo); i++) { tanks.forEach((t) => w.moveUnit(t, 1 / 60)); w.separate(); tanks.forEach((t) => w.resolveSolids(t)); }
+  tanks.forEach((t) => assert.ok(!t.moveTo, 'a tank is still at ' + t.x.toFixed(1) + ', ' + t.z.toFixed(1)));
+});
+
+test('two friendly tanks that meet on a bridge both get across', () => {
+  [false, true].forEach((swap) => {
+    const w = new CC.World({ seed: 4, noAI: true, map: 'river', startUnits: 0, startCrates: 0, homeCrates: 0 });
+    w.checkTeams = () => {}; w.updateReinforcements = () => {}; w.updateHqGun = () => {}; w.units = [];
+    const bridge = w.map.decor.filter((d) => d.kind === 'bridge')[0];
+    const tanks = [w.spawnUnit(0, 'tank', bridge.x, 9), w.spawnUnit(0, 'tank', bridge.x, -9)];
+    if (swap) tanks.reverse();
+    w.setMove(tanks[0], bridge.x, swap ? 9 : -9, 2);
+    w.setMove(tanks[1], bridge.x, swap ? -9 : 9, 2);
+    for (let i = 0; i < 60 * 40 && tanks.some((t) => t.moveTo); i++) { tanks.forEach((t) => w.moveUnit(t, 1 / 60)); w.separate(); tanks.forEach((t) => w.resolveSolids(t)); }
+    tanks.forEach((t) => assert.ok(!t.moveTo, 'a tank is still at ' + t.x.toFixed(1) + ', ' + t.z.toFixed(1)));
+  });
+});
+
+test('a tank healing behind the base makes room for one driving out, and yours never gives way', () => {
+  const w = new CC.World({ seed: 4, noAI: true, map: 'hills', startUnits: 0, startCrates: 0, homeCrates: 0 });
+  w.units = [];
+  const a = w.spawnUnit(0, 'tank', 0, 0), b = w.spawnUnit(0, 'tank', 2, 0);
+  const meet = (va, vb) => { a.x = 0; b.x = 2; a.z = b.z = 0; a.vx = va; b.vx = vb; w.separate(); return a.x === 0 ? 'b' : b.x === 2 ? 'a' : 'both'; };
+  assert.strictEqual(meet(3, -3), 'a', 'nose to nose the one built first backs off');
+  assert.strictEqual(meet(3, 0), 'b', 'one that stands still is moved aside');
+  assert.strictEqual(meet(0, 0), 'both', 'nobody drives: both shift a little');
+  b.retreating = true;
+  assert.strictEqual(meet(3, -3), 'b', 'the one coming home to heal waits');
+  b.retreating = false;
+  w.playerUnitId = a.id;
+  assert.strictEqual(meet(3, -3), 'b', 'your tank has right of way');
+  b.team = 1;
+  assert.strictEqual(meet(3, -3), 'both', 'enemies do not make room');
+});
