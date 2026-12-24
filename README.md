@@ -6,7 +6,7 @@ A small 3D squad battle game that runs in your browser from local files. You lea
 
 Double-click `index.html`. No install, no server and no internet connection are needed (Three.js is included in `js/vendor`).
 
-The game screen starts **simple**: each team's name and base health at the top left, a small map at the top right, your unit (health, gun, squad order) at the bottom left, and your pad and build list at the bottom. Only messages about you show. Pick **Screen: Detailed** under More options to bring back team plans and scores, the order buttons, the crate recipe strip, the bigger map and every message.
+The game screen starts **simple**: each team's name and base health at the top left, a small map of the arena at the top right (a red ring on it means your base is being hit), your unit (health, gun, squad order) at the bottom left, and your pad and build list at the bottom. Only messages about you show. Pick **Screen: Detailed** under More options to bring back team plans and scores, the order buttons, the crate recipe strip, the bigger map and every message.
 
 A one-line **shortcut bar** along the bottom of the screen lists the main keys (on the simple screen just move, shoot, carry, build, build list and help), and a yellow **tip** just above it tells you what you can do right now ("E pick up the crate", "B build a Heavy", "F stab with your knife", "Step back! The boss is about to stomp"). Press **H** for the full help panel and **K** to hide the bar. When you add a build to your list (keys 1 to 6) a short line says what that troop is and what it is good at, and the help panel lists all six.
 

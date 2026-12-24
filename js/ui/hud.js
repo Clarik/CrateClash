@@ -449,32 +449,72 @@
     });
   };
 
-  Hud.prototype.drawMinimap = function (world) {
-    var c = this.miniCtx, W = this.mini.width, s = W / CC.WORLD.size;
-    function px(x) { return (x + CC.WORLD.half) * s; }
-    c.clearRect(0, 0, W, W);
-    c.fillStyle = 'rgba(40,70,35,0.85)';
+  /** The ground under the minimap's dots: this arena's colours, hills, snow, ice, water, bridges, trees and rocks. Drawn once per match. */
+  Hud.prototype.miniGround = function (world) {
+    if (this.miniFor === world) return this.miniBase;
+    this.miniFor = world;
+    var W = this.mini.width, s = W / CC.WORLD.size, map = world.map, look = map.look || {};
+    var base = this.miniBase = document.createElement('canvas');
+    base.width = base.height = W;
+    var c = base.getContext('2d');
+    function px(v) { return (v + CC.WORLD.half) * s; }
+    function hex(n) { return '#' + ('000000' + n.toString(16)).slice(-6); }
+    function box(o, color) { c.fillStyle = color; c.fillRect(px(o.x - o.w / 2), px(o.z - o.d / 2), o.w * s, o.d * s); }
+    function round(o, r, color) { c.fillStyle = color; c.beginPath(); c.arc(px(o.x), px(o.z), r * s, 0, 7); c.fill(); }
+    c.fillStyle = (look.ground || ['#86b960'])[0];
     c.fillRect(0, 0, W, W);
-    c.fillStyle = '#a8957a';
-    world.obstacles.forEach(function (o) { c.fillRect(px(o.x - o.w / 2), px(o.z - o.d / 2), o.w * s, o.d * s); });
+    c.globalAlpha = 0.45;
+    map.hills.forEach(function (h) { round(h, (h.r + h.r2) / 2, hex(look.high || 0xd9c48f)); round(h, h.r, hex(look.high || 0xd9c48f)); });
+    c.globalAlpha = 1;
+    var tint = { snow: '#b4c6dc', ice: '#8cc8ee', ford: '#6fb2d8' };
+    map.zones.forEach(function (z) { if (z.r != null) round(z, z.r, tint[z.kind]); else box(z, tint[z.kind]); });
+    // darker ground, so the teams' dots stand out on snow and sand as well as on grass
+    c.fillStyle = 'rgba(14, 22, 34, 0.48)';
+    c.fillRect(0, 0, W, W);
+    world.obstacles.forEach(function (o) { if (o.kind === 'water') box(o, hex(look.water || 0x3f8fc4)); });
+    (map.decor || []).forEach(function (d) { if (d.kind === 'bridge') box(d, '#a9825a'); });
+    world.obstacles.forEach(function (o) {
+      if (o.kind === 'water') return;
+      if (o.kind === 'tree') round(o, 1.1, hex((look.tree || [0, 0x2f6b46])[1]));
+      else box(o, hex((look[o.kind === 'mountain' ? 'mountain' : 'rock'] || [0xa8957a])[0]));
+    });
+    return base;
+  };
+
+  Hud.prototype.drawMinimap = function (world) {
+    var c = this.miniCtx, W = this.mini.width, s = W / CC.WORLD.size, k = W / 180; // k: sizes below are for a 180 px map
+    function px(x) { return (x + CC.WORLD.half) * s; }
+    function ring(x, z, r, color, width) { c.strokeStyle = color; c.lineWidth = width * k; c.beginPath(); c.arc(px(x), px(z), r, 0, 7); c.stroke(); }
+    c.drawImage(this.miniGround(world), 0, 0);
     world.teams.forEach(function (t) {
       c.fillStyle = t.alive && t.hq.hp > 0 ? t.css : '#555';
       c.fillRect(px(t.hq.x - 2), px(t.hq.z - 2), 4 * s, 4 * s);
-      c.strokeStyle = t.css;
-      c.lineWidth = 1.5;
-      c.beginPath(); c.arc(px(t.pad.x), px(t.pad.z), t.pad.r * s, 0, 7); c.stroke();
+      if (t.alive) ring(t.pad.x, t.pad.z, t.pad.r * s, t.css, 1.5);
     });
-    c.fillStyle = '#e0a860';
-    world.crates.forEach(function (cr) { if (cr.state !== 'pad') c.fillRect(px(cr.x) - 1.5, px(cr.z) - 1.5, 3, 3); });
+    c.fillStyle = '#ffc670';
+    c.strokeStyle = 'rgba(10, 14, 20, 0.7)';
+    c.lineWidth = k;
+    world.crates.forEach(function (cr) {
+      if (cr.state === 'pad') return;
+      c.strokeRect(px(cr.x) - 1.5 * k, px(cr.z) - 1.5 * k, 3 * k, 3 * k);
+      c.fillRect(px(cr.x) - 1.5 * k, px(cr.z) - 1.5 * k, 3 * k, 3 * k);
+    });
     var me = world.playerUnit();
     world.units.forEach(function (u) {
+      var r = (u.type === 'boss' ? 6 : (u.static ? 2.5 : (u.type === 'tank' ? 3.5 : 2.2))) * k;
+      ring(u.x, u.z, r, 'rgba(10, 14, 20, 0.75)', 1.6);
       c.fillStyle = world.teamOf(u.team).css;
-      var r = u.type === 'boss' ? 6 : (u.static ? 2.5 : (u.type === 'tank' ? 3.5 : 2.2));
       c.beginPath(); c.arc(px(u.x), px(u.z), r, 0, 7); c.fill();
     });
-    if (me) {
-      c.strokeStyle = '#fff'; c.lineWidth = 2;
-      c.beginPath(); c.arc(px(me.x), px(me.z), 4.5, 0, 7); c.stroke();
+    if (me) ring(me.x, me.z, 4.5 * k, '#fff', 2);
+    // your base is being hit: a red ring spreads from it, so you see it wherever you are
+    var hq = world.teams[0].hq;
+    if (!this.watching && hq.hp > 0 && hq.hurtT != null && world.time - hq.hurtT < 2.5) {
+      var t = (world.time * 1.4) % 1;
+      ring(hq.x, hq.z, 8 * k, '#ff4d4d', 2.5);
+      c.globalAlpha = 1 - t;
+      ring(hq.x, hq.z, (8 + 9 * t) * k, '#ff4d4d', 3);
+      c.globalAlpha = 1;
     }
   };
 
