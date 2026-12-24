@@ -737,7 +737,11 @@
     }
     var t = u.autoTargetRef;
     u.autoTarget = t ? (t.kind === 'hq' ? { hq: t.team } : { unit: t.id }) : null;
-    if (!t) return;
+    if (!t) {
+      // nobody to aim at: face the way you walk, like the rest of the squad
+      if (Math.abs(u.vx) + Math.abs(u.vz) > 0.3) u.facing += CC.angleDiff(u.facing, Math.atan2(u.vx, u.vz)) * Math.min(1, dt * 10);
+      return;
+    }
     var w = CC.WEAPONS[u.weapon];
     var tx = t.x, tz = t.z;
     if (t.kind === 'hq') {

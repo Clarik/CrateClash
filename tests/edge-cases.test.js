@@ -91,3 +91,23 @@ test('2 vs 2: after your base falls your squad is your ally\'s, and an order say
   assert.strictEqual(w.teams[0].squadOrder, before);
   assert.ok(w.drainEvents().some((e) => e.type === 'notice' && /ally/.test(e.text)));
 });
+
+test('auto aim: with nobody to shoot, your unit faces the way it walks and keeps facing there when it stops', () => {
+  const w = new CC.World({ seed: 3, noAI: true, autoAim: true, startCrates: 0 });
+  const u = w.playerUnit();
+  const off = (a) => Math.abs(CC.angleDiff(u.facing, a));
+  for (const [x, z] of [[1, 0], [0, -1], [-1, 0], [1, 1]]) {
+    w.setInput({ moveX: x, moveZ: z, fire: false });
+    step(w, 0.9);
+    assert.ok(off(Math.atan2(x, z)) < 0.15, 'walking ' + x + ',' + z + ' but facing ' + u.facing.toFixed(2));
+  }
+  w.setInput({ moveX: 0, moveZ: 0 });
+  step(w, 1);
+  assert.ok(off(Math.atan2(1, 1)) < 0.15, 'stays facing that way');
+  // an enemy in reach still comes first
+  const foe = w.teamUnits(1, true)[0];
+  foe.x = u.x - 6; foe.z = u.z;
+  w.setInput({ moveX: 1, moveZ: 0 });
+  step(w, 0.3);
+  assert.ok(off(Math.atan2(foe.x - u.x, foe.z - u.z)) < 0.3, 'turns to the enemy');
+});
