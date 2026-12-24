@@ -73,3 +73,25 @@ test('canyon walls block sight between lanes', () => {
   // either side of the wall at 45 degrees, radius 20
   assert.ok(!w.lineOfSight(10, 18, 18, 10));
 });
+
+test('tanks get wherever they have room to stand, on every map, without wedging between trees', () => {
+  for (const map of CC.MAP_KEYS) {
+    const s = CC.defaultSetup();
+    s.aiTeams = 1; s.map = map;
+    const w = new CC.World({ seed: 4, noAI: true, map, startUnits: 0, startCrates: 0, homeCrates: 0, teams: CC.makeTeams(s, map, () => 0.5) });
+    const r = CC.makeRng(11);
+    // anywhere a tank has room to stand
+    const room = new CC.Grid(CC.WORLD.size, 1, w.solids, CC.UNIT_TYPES.tank.radius);
+    const spot = () => { for (;;) { const x = r.range(-34, 34), z = r.range(-34, 34); if (!room.isBlocked(x, z)) return { x, z }; } };
+    for (let k = 0; k < 400; k++) {
+      const a = spot(), b = spot();
+      const u = w.spawnUnit(1, 'tank', a.x, a.z);
+      w.resolveSolids(u);
+      w.setMove(u, b.x, b.z, 1.5);
+      const limit = 10 + CC.dist(u.x, u.z, b.x, b.z) * 6.4 / u.speed;
+      let t = 0;
+      while (u.moveTo && t < limit) { w.moveUnit(u, 1 / 60); w.resolveSolids(u); t += 1 / 60; }
+      assert.ok(!u.moveTo, map + ': tank stuck at ' + u.x.toFixed(1) + ',' + u.z.toFixed(1) + ' on the way to ' + b.x.toFixed(1) + ',' + b.z.toFixed(1));
+    }
+  }
+});

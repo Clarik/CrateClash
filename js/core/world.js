@@ -220,14 +220,30 @@
     u.moveTo = { x: x, z: z, stop: stop || 0.4 };
   };
 
+  /** The grid a unit plans its way on: tanks keep their own width clear of walls, so they don't wedge between trees. */
+  World.prototype.gridFor = function (u) {
+    if (u.radius <= 1) return this.grid;
+    if (!this.wideGrid) this.wideGrid = new CC.Grid(CC.WORLD.size, 1, this.solids, CC.UNIT_TYPES.tank.radius);
+    return this.wideGrid;
+  };
+
+  /** Waypoints from a unit to (x, z): straight there when nothing is in the way. */
+  World.prototype.planPath = function (u, x, z) {
+    var grid = this.gridFor(u), goal = { x: x, z: z };
+    if (grid.lineClear(u.x, u.z, x, z)) return [goal];
+    var path = grid.findPath(u.x, u.z, x, z);
+    // a spot too close to a wall for a tank's planned way: go around as planned, then nose in as near as it fits
+    if (path && grid !== this.grid && grid.isBlocked(x, z) && !this.grid.isBlocked(x, z)) path.push(goal);
+    return path || this.grid.findPath(u.x, u.z, x, z) || [goal];
+  };
+
   World.prototype.nextWaypoint = function (u, dt) {
     var g = u.moveTo;
     if (!g) return null;
     if (CC.dist(u.x, u.z, g.x, g.z) <= g.stop) { u.moveTo = null; u.path = null; return null; }
     u.repathT -= dt;
     if (!u.path || u.repathT <= 0 || !u.pathGoal || CC.dist(g.x, g.z, u.pathGoal.x, u.pathGoal.z) > 1.5) {
-      if (this.grid.lineClear(u.x, u.z, g.x, g.z)) u.path = [{ x: g.x, z: g.z }];
-      else u.path = this.grid.findPath(u.x, u.z, g.x, g.z) || [{ x: g.x, z: g.z }];
+      u.path = this.planPath(u, g.x, g.z);
       u.pathIdx = 0;
       u.pathGoal = { x: g.x, z: g.z };
       u.repathT = 1.0 + this.rng.next() * 0.6;
