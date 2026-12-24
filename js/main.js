@@ -289,67 +289,49 @@
   function showEnd(result) {
     ended = true;
     document.getElementById('againText').textContent = watching ? 'Watch again' : 'Play again';
-    if (world.raid) { showRaidEnd(); return; }
-    if (watching) { showWatchEnd(); return; }
-    var t = world.teams[0];
-    var mins = Math.floor(world.time / 60), secs = Math.floor(world.time % 60);
-    document.getElementById('endTitle').textContent = result === 'win' ? 'Victory!' : 'Defeat';
-    document.getElementById('endText').textContent = result === 'win'
-      ? (world.teams.length > 2 ? 'Every enemy base is rubble.' : 'The enemy base is rubble.') + ' Your crew stacked its way to the top.'
-      : 'Your base fell. Stack faster next time!';
-    if (world.sides) document.getElementById('endText').textContent = result === 'win'
-      ? 'Both enemy bases are rubble. You and your ally win together.' : 'Both your side\'s bases fell. Stack faster next time!';
-    document.getElementById('endStats').textContent =
-      world.difficulty.name + ' AI · time ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' · built ' + t.stats.built + ' · knocked out ' + t.stats.kills + ' · lost ' + t.stats.lost;
-    endOv.classList.remove('hidden');
+    if (world.raid) showRaidEnd();
+    else if (watching) showWatchEnd();
+    else endScreen(result === 'win' ? 'Victory!' : 'Defeat',
+      world.sides ? (result === 'win' ? 'Both enemy bases are rubble. You and your ally win together.' : 'Both your side\'s bases fell. Stack faster next time!')
+        : result === 'win' ? (world.teams.length > 2 ? 'Every enemy base is rubble.' : 'The enemy base is rubble.') + ' Your crew stacked its way to the top.'
+          : 'Your base fell. Stack faster next time!',
+      world.difficulty.name + ' AI · ' + world.map.name + ' · ' + clock(world.time));
   }
 
   function clock(s) { var m = Math.floor(s / 60), x = Math.floor(s % 60); return m + ':' + (x < 10 ? '0' : '') + x; }
+
+  /** The end screen: a title, a sentence, a table with a row for each team, and the match in short. */
+  function endScreen(title, text, stats) {
+    document.getElementById('endTitle').textContent = title;
+    document.getElementById('endText').textContent = text;
+    document.getElementById('endTable').innerHTML = CC.resultTable(world, watching);
+    document.getElementById('endStats').textContent = stats;
+    endOv.classList.remove('hidden');
+  }
 
   /** End of a Boss Raid, played or watched: did the boss fall, who hurt it most, and how often allies hit each other. */
   function showRaidEnd() {
     var won = world.raidResult === 'win';
     var boss = world.boss;
-    document.getElementById('endTitle').textContent = won ? 'Raid cleared!' : 'Raid failed';
     var text;
-    if (won) text = 'The ' + CC.BOSS.name + ' is scrap after ' + clock(world.time) + '.';
+    if (won) text = 'The ' + CC.BOSS.name + ' is scrap.';
     else if (!boss) text = 'The bases fell before the ' + CC.BOSS.name + ' even arrived.';
-    else {
-      var left = Math.round(100 * boss.hp / boss.maxHp);
-      text = 'Every base fell with the ' + CC.BOSS.name + ' at ' + left + '% health.';
-    }
+    else text = 'Every base fell with the ' + CC.BOSS.name + ' at ' + Math.max(1, Math.round(100 * boss.hp / boss.maxHp)) + '% health.';
     var ff = world.ff.kills;
     text += ' ' + (ff === 0 ? 'No ally was knocked out by friendly fire.' : ff + ' ' + (ff === 1 ? 'unit was' : 'units were') + ' knocked out by allies.');
-    document.getElementById('endText').textContent = text;
-    var best = world.teams.slice().sort(function (a, b) { return b.stats.bossDmg - a.stats.bossDmg; });
-    document.getElementById('endStats').textContent = CC.DIFFICULTY[world.difficultyKey].name + ' boss · ' + best.map(function (t) {
-      return t.name + ': ' + Math.round(t.stats.bossDmg) + ' damage to the boss' + (t.stats.allyKills ? ', ' + t.stats.allyKills + ' allies hit down' : '');
-    }).join(' · ');
-    endOv.classList.remove('hidden');
+    endScreen(won ? 'Raid cleared!' : 'Raid failed', text, CC.DIFFICULTY[world.difficultyKey].name + ' boss · ' + world.map.name + ' · ' + clock(world.time));
   }
 
-  /** End of a watched match: who was left standing, and how every team did. */
+  /** End of a watched match: who was left standing. */
   function showWatchEnd() {
     var w = world.winner != null ? world.teams[world.winner] : null;
+    var title = w ? w.name + ' wins!' : 'Draw', text = w ? 'Last base standing.' : 'The last bases fell together.';
     if (world.sides && w) {
       // 2 vs 2: name both teams of the winning side
-      var side = world.teams.filter(function (t) { return world.sides[t.id] === world.sides[w.id]; });
-      document.getElementById('endTitle').textContent = side.map(function (t) { return t.name; }).join(' and ') + ' win!';
-      document.getElementById('endText').textContent = 'Both enemy bases fell after ' + clock(world.time) + '.';
-      document.getElementById('endStats').textContent = world.teams.map(function (t) {
-        return t.name + ' (' + t.brain.style.name + '): ' + t.stats.kills + ' KOs, built ' + t.stats.built;
-      }).join(' · ');
-      endOv.classList.remove('hidden');
-      return;
+      title = world.teams.filter(function (t) { return world.sides[t.id] === world.sides[w.id]; }).map(function (t) { return t.name; }).join(' and ') + ' win!';
+      text = 'Both enemy bases fell.';
     }
-    document.getElementById('endTitle').textContent = w ? w.name + ' wins!' : 'Draw';
-    document.getElementById('endText').textContent = w
-      ? 'Last base standing after ' + clock(world.time) + ', playing ' + w.brain.style.name + '.'
-      : 'The last bases fell together after ' + clock(world.time) + '.';
-    document.getElementById('endStats').textContent = world.teams.map(function (t) {
-      return t.name + ' (' + t.brain.style.name + '): ' + t.stats.kills + ' KOs, built ' + t.stats.built;
-    }).join(' · ');
-    endOv.classList.remove('hidden');
+    endScreen(title, text, world.difficulty.name + ' AI · ' + world.map.name + ' · ' + clock(world.time));
   }
 
   function frame(now) {

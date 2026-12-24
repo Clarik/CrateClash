@@ -96,6 +96,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .setupOpts { margin-top: 8px; text-align: center; }
 .setupOpts .gap { margin-left: 10px; }
 .card button.small { padding: 5px 12px; font-size: 13px; margin-top: 4px; }
+#endTable table { border-collapse: collapse; margin: 14px auto 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+#endTable th { font-weight: 600; font-size: 12px; color: #b7c0cc; }
+#endTable th, #endTable td { padding: 6px 12px; text-align: right; white-space: nowrap; }
+#endTable th:first-child, #endTable td:first-child { text-align: left; }
+#endTable td { border-top: 1px solid rgba(255,255,255,0.1); }
+#endTable .won td { background: rgba(255,255,255,0.08); }
+#endStats { font-size: 13px; margin: 10px 0 4px; }
 #confirmOv { z-index: 30; }
 .blurb { text-align: center; font-size: 13px; margin-top: 4px; min-height: 18px; }
 .card { max-width: 600px; }

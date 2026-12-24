@@ -172,6 +172,8 @@ if (preset && /raid/.test(preset[1])) {
   var rt = document.getElementById('endTitle').textContent;
   need(/^Raid (cleared!|failed)$/.test(rt), 'end screen should say how the raid went: ' + rt);
   need(/boss/.test(document.getElementById('endStats').textContent), 'end stats should list damage to the boss');
+  var table = document.getElementById('endTable').innerHTML;
+  need(/Boss damage/.test(table) && (table.match(/<tr>/g) || []).length === 1 + JSON.parse(store['crateclash.setup']).aiTeams + 1 && />you</.test(table) === !watchingRaid, 'end table should have a row for each team: ' + table);
   console.log('raid ended: ' + rt + ' | ' + document.getElementById('endText').textContent + ' | ' + document.getElementById('endStats').textContent);
   key('r', true); key('r', false); frames(30);
   need(hidden('endOv') && /arrives in/.test(bossBar.innerHTML), 'R should start a new raid');
@@ -247,6 +249,8 @@ if (preset && preset[1] === 'watch') {
   var endTitle = document.getElementById('endTitle').textContent;
   want(/ wins!$|^Draw$/.test(endTitle), 'end screen should name the winner: ' + endTitle);
   want(document.getElementById('againText').textContent === 'Watch again', 'again button should say Watch again');
+  var wonRows = (document.getElementById('endTable').innerHTML.match(/class="won"/g) || []).length;
+  want(wonRows === (endTitle === 'Draw' ? 0 : 1), 'the winner should stand out in the end table: ' + document.getElementById('endTable').innerHTML);
   console.log('watch ended: ' + endTitle + ' | ' + document.getElementById('endText').textContent + ' | ' + document.getElementById('endStats').textContent);
   key('r', true); key('r', false); frames(30);
   want(hidden('endOv') && /Following the action/.test(bar.innerHTML), 'R should start a new watched match');

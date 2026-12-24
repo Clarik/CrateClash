@@ -518,5 +518,22 @@
     }
   };
 
+  /** The end screen's table: a row for each team, the winners (or whoever hurt the boss most) first. */
+  CC.resultTable = function (world, watching) {
+    var raid = world.raid, sides = world.sides, allyHits = raid && world.ff.kills > 0;
+    function won(t) { return raid ? world.raidResult === 'win' : sides ? sides[t.id] === world.winnerSide : t.alive && (watching ? t.id === world.winner : world.result === 'win'); }
+    function row(cells, tag, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.map(function (c) { return '<' + tag + '>' + c + '</' + tag + '>'; }).join('') + '</tr>'; }
+    var teams = world.teams.slice().sort(function (a, b) {
+      return raid ? b.stats.bossDmg - a.stats.bossDmg : (won(b) - won(a)) || (b.alive - a.alive) || (b.stats.kills - a.stats.kills);
+    });
+    return '<table>' + row(['Team', 'Base'].concat(raid ? ['Boss damage'] : ['Knocked out'], allyHits ? ['Allies downed'] : [], ['Lost', 'Built']), 'th') + teams.map(function (t) {
+      var you = !watching && t.id === 0;
+      var who = you ? 'you' : (!watching && sides && sides[t.id] === sides[0] ? 'your ally · ' : '') + (t.brain && t.brain.style ? t.brain.style.name : 'AI');
+      var hp = t.alive && t.hq.hp > 0 ? Math.max(1, Math.round(100 * t.hq.hp / t.hq.maxHp)) + '%' : '<span class="dim">fell</span>';
+      return row([teamTag(t) + ' <span class="dim">' + esc(who) + '</span>', hp, raid ? Math.round(t.stats.bossDmg) : t.stats.kills]
+        .concat(allyHits ? [t.stats.allyKills] : [], [t.stats.lost, t.stats.built]), 'td', won(t) && !raid ? 'won' : '');
+    }).join('') + '</table>';
+  };
+
   CC.Hud = Hud;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
