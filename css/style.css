@@ -1,4 +1,5 @@
 * { box-sizing: border-box; }
+.card, #hints { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.3) transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #f4f6f8; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; }
 .hidden { display: none !important; }
@@ -31,7 +32,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #hints td:first-child { white-space: nowrap; color: #dfe5ec; }
 #hintsClose { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: #fff; font-size: 20px; cursor: pointer; }
 
-#feed { position: absolute; left: 14px; top: 140px; font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+/* messages stack up from above your unit card, so they never run into the team panel however tall it gets */
+#feed { position: absolute; left: 14px; bottom: 150px; font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
 #feed div { margin: 2px 0; }
 #notice { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: rgba(20,27,38,0.8); padding: 8px 16px; border-radius: 20px; font-weight: 600; opacity: 0; transition: opacity 0.25s; }
 #notice.show { opacity: 1; }
@@ -128,7 +130,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 #hud.simple #minimap { width: 130px; height: 130px; }
 #hud.simple #hintsBtn { top: 150px; }
 #hud.simple #hints { top: 188px; max-height: calc(100vh - 210px); }
-#hud.simple #feed { top: auto; bottom: 120px; }
+#hud.simple #feed { bottom: 130px; }
+#hud.watch #feed { bottom: 120px; }
+/* the title screen shows the arena only: the match panels would sit half hidden behind the setup */
+#hud.atTitle { visibility: hidden; }
 #hud.simple #unitCard { width: 200px; }
 .moreRow { margin-top: 10px; }
 .more { margin-top: 4px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); }
@@ -169,12 +174,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .moreRow .gap { margin-left: 0; font-size: 12px; }
 .card .moreRow button { margin: 0; }
 .more { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
-.teamRow { display: grid; grid-template-columns: 58px 150px 1fr 118px; align-items: center; gap: 10px; margin: 4px 0; padding: 5px 8px; border-radius: 9px; background: rgba(255,255,255,0.04); border-left: 4px solid transparent; }
+.teamRow { display: grid; grid-template-columns: 56px 132px 1fr 106px; align-items: center; gap: 10px; margin: 4px 0; padding: 5px 8px; border-radius: 9px; background: rgba(255,255,255,0.04); border-left: 4px solid transparent; }
 .teamRow.teamHead { background: none; border-left-color: transparent; padding-top: 0; padding-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7f8a99; }
 .teamLabel { width: auto; font-weight: 600; color: #cfd6df; }
 .teamName { width: 100%; box-sizing: border-box; border-width: 1px; border-radius: 7px; padding: 6px 9px; }
-.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
-.card .swatch { width: 22px; height: 22px; border: 2px solid rgba(0,0,0,0.25); transition: transform .12s; cursor: pointer; }
+.swatches { display: flex; gap: 5px; flex-wrap: wrap; }
+.card .swatch { width: 20px; height: 20px; border: 2px solid rgba(0,0,0,0.25); transition: transform .12s; cursor: pointer; }
 .card .swatch:hover { transform: scale(1.15); }
 .card .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.35); transform: scale(1.1); }
 .card .swatch.taken { opacity: 0.3; }

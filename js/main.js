@@ -82,6 +82,7 @@
     if (ended) newGame();
     started = true;
     paused = false;
+    hud.setTitle(false);
     title.classList.add('hidden');
     pauseOv.classList.add('hidden');
     canvas.focus();
@@ -130,6 +131,7 @@
     paused = false;
     pauseOv.classList.add('hidden');
     newGame();
+    hud.setTitle(true);
     title.classList.remove('hidden');
   }
   function askRestart() {
@@ -178,8 +180,9 @@
       else if (started && !paused && !ended) world.playerStab();
     },
     hold: function () { if (watching && started && !ended) spec.toggleHold(); },
-    hints: function () { showHints(hints.classList.contains('hidden')); },
+    hints: function () { if (started) showHints(hints.classList.contains('hidden')); },
     keyBar: function () {
+      if (!started) return; // neither shows on the title screen
       keyBarOn = !keyBarOn;
       hud.setKeyBar(keyBarOn);
       store('crateclash.keybar', keyBarOn ? 'shown' : 'hidden');
@@ -387,6 +390,7 @@
     requestAnimationFrame(frame);
   }
 
+  hud.setTitle(true);
   newGame();
   requestAnimationFrame(function (t) { last = t; frame(t); });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

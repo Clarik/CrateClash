@@ -254,7 +254,13 @@ if (preset && preset[1] === 'watch') {
   console.log('OK');
   process.exit(0);
 }
+// the match panels wait behind the title screen, and H does not open the help there
+var hudBox = document.getElementById('hud');
+if (!hudBox.classList.contains('atTitle')) throw new Error('the title screen should hide the match panels');
+var helpWas = hidden('hints'); key('h', true); key('h', false);
+if (hidden('hints') !== helpWas) throw new Error('H should do nothing on the title screen');
 document.getElementById('startBtn').fire('click');
+if (hudBox.classList.contains('atTitle')) throw new Error('a match should show its panels');
 var canvas = document.getElementById('game');
 canvas.fire('mousemove', { clientX: 700, clientY: 300 }); canvas.fire('mouseenter');
 canvas.fire('mousedown', { button: 0, clientX: 700, clientY: 300 });
@@ -330,7 +336,7 @@ frames(60);
 key('t', true); key('t', false);
 expect(!hidden('confirmOv'), 'T should ask before leaving the match');
 document.getElementById('confirmYes').fire('click');
-expect(!hidden('title') && hidden('confirmOv'), 'team setup should show the title screen');
+expect(!hidden('title') && hidden('confirmOv') && hudBox.classList.contains('atTitle'), 'team setup should show the title screen without the match panels');
 frames(30);
 store['crateclash.setup'] = JSON.stringify({ aiTeams: 1, difficulty: 'hard', teams: [{ name: 'X', color: 'pink' }] });
 document.getElementById('resetSetupBtn').fire('click');

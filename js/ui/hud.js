@@ -6,6 +6,9 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  /** "1 unit", "2 units". */
+  function count(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
+
   function Hud(onOrder, onSpeed) {
     this.hudEl = $('hud');
     this.watchEl = $('watchBar');
@@ -74,6 +77,9 @@
     this.tipEl.innerHTML = html;
     this.tipEl.classList.toggle('hidden', !html);
   };
+
+  /** The match panels are hidden while the title screen is up. */
+  Hud.prototype.setTitle = function (on) { this.hudEl.classList.toggle('atTitle', !!on); };
 
   Hud.prototype.setWatching = function (on) {
     this.watching = !!on;
@@ -268,7 +274,7 @@
             else this.log('Your squad found a ' + esc(gun.name), true);
           }
           break;
-        case 'repaired': this.log(teamTag(t) + ' used a repair kit' + (e.team === 0 ? ': base fixed, ' + e.healed + ' units patched up' : ''), e.team !== 0); break;
+        case 'repaired': this.log(teamTag(t) + ' used a repair kit' + (e.team === 0 ? ': base fixed, ' + count(e.healed, 'unit') + ' patched up' : ''), e.team !== 0); break;
         case 'retreatWave': this.log(teamTag(t) + ' fell back from its attack', true); break;
         case 'adapt': {
           var moods = { press: 'is pressing its lead', 'dig in': 'is digging in to save its base', rebuild: 'is rebuilding its army', steady: 'has steadied' };
@@ -330,21 +336,21 @@
       if (endless) {
         // Endless War: a running score instead of a race to the last base
         var n = world.teamUnits(t.id, true).length;
-        var state = t.hq.hp <= 0 ? 'base back in ' + Math.ceil(t.downT) + ' s' : n + ' units · pad ' + t.pad.crates.length + (t.shieldT > 0 ? ' · shielded' : '');
+        var state = t.hq.hp <= 0 ? 'base back in ' + Math.ceil(t.downT) + ' s' : count(n, 'unit') + ' · pad ' + t.pad.crates.length + (t.shieldT > 0 ? ' · shielded' : '');
         return '<div class="team">' +
           '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : (world.sides && !world.spectator && !world.hostile(0, t.id) ? ' (ally)' : '')) +
           '<span class="right">' + state + '</span></div>' +
-          '<div class="sub">' + (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + ' · ') + t.stats.kills + ' KOs · ' + t.stats.basesDown + ' bases knocked out · ' + t.stats.built + ' built</div>' +
+          '<div class="sub">' + (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + ' · ') + count(t.stats.kills, 'KO') + ' · ' + count(t.stats.basesDown, 'base') + ' knocked out · ' + t.stats.built + ' built</div>' +
           '<div class="bar"><div style="width:' + (t.hq.hp / t.hq.maxHp * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
       }
-      var score = raid ? Math.round(t.stats.bossDmg) + ' boss dmg' + (t.stats.allyKills ? ' · ' + t.stats.allyKills + ' ally KOs' : '') : t.stats.kills + ' KOs';
+      var score = raid ? Math.round(t.stats.bossDmg) + ' boss dmg' + (t.stats.allyKills ? ' · ' + count(t.stats.allyKills, 'ally KO') : '') : count(t.stats.kills, 'KO');
       var sub = raid ? (t.isPlayer ? '' : esc(t.brain ? t.brain.style.name : '') + ' · ') + score
         : (t.isPlayer || !t.brain ? '' : esc(t.brain.style.name) + (t.alive && t.brain.adapt !== 'steady' ? ' · <span class="mood">' + esc(t.brain.adapt) + '</span>' : '') + (t.alive ? ' · ' + score : ''));
       var frac = t.alive ? t.hq.hp / t.hq.maxHp : 0;
       var units = world.teamUnits(t.id, true).length;
       return '<div class="team' + (t.alive ? '' : ' out') + '">' +
         '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : (world.sides && !world.spectator && !world.hostile(0, t.id) ? ' (ally)' : '')) +
-        '<span class="right">' + (t.alive ? units + ' units · pad ' + t.pad.crates.length : (raid && units ? 'base down · ' + units + ' units' : 'out')) + '</span></div>' +
+        '<span class="right">' + (t.alive ? count(units, 'unit') + ' · pad ' + t.pad.crates.length : (raid && units ? 'base down · ' + count(units, 'unit') : 'out')) + '</span></div>' +
         (sub ? '<div class="sub">' + sub + '</div>' : '') + roster(world, t) +
         '<div class="bar"><div style="width:' + (frac * 100).toFixed(1) + '%;background:' + t.css + '"></div></div></div>';
     }).join('');
@@ -374,9 +380,9 @@
 
   function simpleTeam(world, t) {
     var units = world.teamUnits(t.id, true).length, right;
-    if (world.endless) right = t.hq.hp <= 0 ? 'back in ' + Math.ceil(t.downT) + ' s' : (t.shieldT > 0 ? 'shielded' : t.stats.kills + ' KOs');
+    if (world.endless) right = t.hq.hp <= 0 ? 'back in ' + Math.ceil(t.downT) + ' s' : (t.shieldT > 0 ? 'shielded' : count(t.stats.kills, 'KO'));
     else if (world.raid) right = t.alive ? Math.round(t.stats.bossDmg) + ' boss dmg' : (units ? 'base down' : 'out');
-    else right = t.alive ? units + ' units' : 'out';
+    else right = t.alive ? count(units, 'unit') : 'out';
     var frac = t.alive ? Math.max(0, t.hq.hp / t.hq.maxHp) : 0;
     return '<div class="team' + (t.alive || (world.raid && units) ? '' : ' out') + '">' +
       '<div class="row"><span class="dot" style="background:' + t.css + '"></span>' + esc(t.name) + (t.isPlayer ? ' (you)' : (world.sides && !world.spectator && !world.hostile(0, t.id) ? ' (ally)' : '')) +
