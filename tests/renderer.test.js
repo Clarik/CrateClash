@@ -86,3 +86,27 @@ test('renderer: a unit that falls and a crate that is used up take their shapes 
   run(r, w, 0.2);
   gone.forEach((s, i) => assert.ok([...s].every((g) => freed.has(g)), (i ? 'crate' : 'unit') + ' shapes are freed'));
 });
+
+test('renderer: the ground under the mouse is where the drawn ground is, on every arena', () => {
+  const r = newRenderer();
+  CC.MAP_KEYS.forEach((map) => {
+    const w = match({ map: map });
+    r.build(w);
+    // the camera over a few places: your base, the middle (hills) and a corner
+    [[w.teams[0].hq.x, w.teams[0].hq.z], [0, 0], [25, -25]].forEach((at) => {
+      r.camera.position.set(at[0], 24, at[1] + 18);
+      r.camera.lookAt(at[0], 0, at[1]);
+      r.scene.updateMatrixWorld(true); r.camera.updateMatrixWorld(true);
+      let far = 0, n = 0;
+      for (let nx = -0.95; nx <= 0.96; nx += 0.38) for (let ny = -0.95; ny <= 0.96; ny += 0.38) {
+        const spot = r.screenToGround(nx, ny);
+        const drawn = r.raycaster.intersectObject(r.ground, false)[0]; // the slow way: try every triangle of the ground
+        if (!drawn) continue;
+        n++;
+        if (!spot || CC.dist(spot.x, spot.z, drawn.point.x, drawn.point.z) > 0.25) far++;
+      }
+      assert.ok(n > 16, map + ': most of the screen shows ground');
+      assert.ok(far <= 1, map + ' at ' + at + ': ' + far + ' of ' + n + ' spots are off');
+    });
+  });
+});

@@ -217,12 +217,11 @@
   /** Ground point under a screen position given in -1..1 coordinates (hills included). */
   Renderer.prototype.screenToGround = function (nx, ny) {
     this.raycaster.setFromCamera({ x: nx, y: ny }, this.camera);
-    if (this.ground) {
-      var hits = this.raycaster.intersectObject(this.ground, false);
-      if (hits.length) return { x: hits[0].point.x, z: hits[0].point.z };
-    }
+    var ray = this.raycaster.ray;
+    var spot = CC.groundAlongRay(ray.origin.x, ray.origin.y, ray.origin.z, ray.direction.x, ray.direction.y, ray.direction.z);
+    if (spot) return spot;
     var hit = new THREE.Vector3();
-    if (!this.raycaster.ray.intersectPlane(this.aimPlane, hit)) return null;
+    if (!ray.intersectPlane(this.aimPlane, hit)) return null;
     return { x: hit.x, z: hit.z };
   };
 

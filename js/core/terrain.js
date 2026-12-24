@@ -55,6 +55,31 @@
     return true;
   };
 
+  /**
+   * Where a ray going down from (ox, oy, oz) along (dx, dy, dz) first meets the arena's ground, or null if it misses it.
+   * Walks the ray in small steps through the height of the hills, then closes in on the spot.
+   */
+  CC.groundAlongRay = function (ox, oy, oz, dx, dy, dz) {
+    if (!(dy < -1e-6)) return null;
+    var half = CC.WORLD.half, top = 0;
+    CC.MAP.hills.forEach(function (h) { top = Math.max(top, h.h); });
+    function under(t) {
+      var x = ox + dx * t, z = oz + dz * t;
+      return Math.abs(x) <= half && Math.abs(z) <= half && oy + dy * t <= CC.heightAt(x, z) + 1e-9;
+    }
+    var from = Math.max(0, (top - oy) / dy), to = Math.max(from, -oy / dy); // between hilltop height and the flat
+    var n = CC.clamp(Math.ceil((to - from) * Math.sqrt(dx * dx + dz * dz) / 0.2), 1, 600);
+    var a = from, b = -1;
+    for (var i = 0; i <= n; i++) {
+      var t = from + (to - from) * i / n;
+      if (under(t)) { b = t; break; }
+      a = t;
+    }
+    if (b < 0) return null;
+    for (var k = 0; k < 14; k++) { var m = (a + b) / 2; if (under(m)) b = m; else a = m; }
+    return { x: ox + dx * b, z: oz + dz * b };
+  };
+
   /** How much higher a shooter stands than its target, capped (0 when lower). */
   CC.heightEdge = function (sx, sz, tx, tz) {
     return CC.clamp(CC.heightAt(sx, sz) - CC.heightAt(tx, tz), 0, CC.HIGH_GROUND.max);
