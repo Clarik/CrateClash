@@ -119,3 +119,39 @@ test('a guard does not stand beside a squadmate who has no crate to fetch', () =
   mate.crateTarget = { id: 999, kind: 'normal', state: 'ground', x: 0, z: 0 };
   assert.strictEqual(AI.guardDuty(w, guard), 'escort', 'off to fetch one: go along');
 });
+
+test('hurt foot soldiers walk a round of their base while they heal, close enough to keep healing', () => {
+  CC.MAP_KEYS.forEach((map) => {
+    const s = CC.normalizeSetup({ mode: 'watch', map, aiTeams: 3 });
+    const w = new CC.World({ seed: 3, spectator: true, map, teams: CC.makeTeams(s, map, () => 0.5) });
+    w.teams.forEach((t) => {
+      const u = w.spawnAtBase(t, 'trooper'), spots = new Set();
+      t.brain.threat = null;
+      for (w.time = 0; w.time < 18; w.time += 3) {
+        const p = AI.healSpot(w, u);
+        assert.ok(CC.dist(p.x, p.z, t.hq.x, t.hq.z) < CC.BASE_HEAL_RADIUS - 1, map + ': inside the healing ring');
+        assert.ok(!w.grid.isBlocked(p.x, p.z), map + ': somewhere it can stand');
+        assert.ok(CC.dist(p.x, p.z, t.pad.x, t.pad.z) > t.pad.r, map + ': off the pad');
+        spots.add(p.x.toFixed(1) + ',' + p.z.toFixed(1));
+      }
+      assert.ok(spots.size >= 4, map + ', ' + t.name + ': only ' + spots.size + ' spots');
+      // raiders near: behind the base, in one place; tanks park there anyway
+      const behind = (p) => (p.x - t.hq.x) * t.dir.x + (p.z - t.hq.z) * t.dir.z < -2;
+      assert.ok(behind(AI.healSpot(w, w.spawnAtBase(t, 'tank'))), 'a tank parks behind the base');
+      t.brain.threat = w.teamUnits((t.id + 1) % 4)[0];
+      assert.ok(behind(AI.healSpot(w, u)), 'with raiders near it keeps behind the base');
+    });
+  });
+});
+
+test('walking around does not slow healing down', () => {
+  const w = duel(3);
+  w.units = []; w.crates = []; w.spawnCrate = () => null;
+  w.teams[1].brain.thinkT = 1e9;
+  const u = w.spawnAtBase(w.teams[0], 'trooper');
+  u.hp = u.maxHp * 0.2; u.retreating = true;
+  let secs = 0, walked = 0;
+  while (u.retreating && secs < 60) { const x = u.x, z = u.z; w.update(1 / 60); secs += 1 / 60; walked += CC.dist(x, z, u.x, u.z); }
+  assert.ok(Math.abs(secs - u.maxHp * 0.6 / CC.BASE_HEAL) < 1, 'took ' + secs.toFixed(1) + ' s');
+  assert.ok(walked > 10, 'walked ' + walked.toFixed(1) + ' m');
+});

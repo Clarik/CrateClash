@@ -884,6 +884,21 @@
     return { x: team.hq.x - team.dir.x * 4 - team.dir.z * side, z: team.hq.z - team.dir.z * 4 + team.dir.x * side };
   }
 
+  // a round of the base for the hurt: angles from the way it faces, leaving out the pad in front
+  var HEAL_ROUND = [0.25, 0.5, 0.75, 1.25, 1.5, 1.75];
+
+  /**
+   * Where a unit that came home to heal goes. Foot soldiers walk a round of the base, close enough to keep healing,
+   * instead of standing still. Tanks stay parked behind it, and so does everyone while raiders are near.
+   */
+  AI.healSpot = function (world, u) {
+    var team = world.teams[u.team], rest = restSpot(team, u);
+    if (u.type === 'tank' || (team.brain && team.brain.threat)) return rest;
+    var a = Math.atan2(team.dir.x, team.dir.z) + HEAL_ROUND[Math.floor(world.time / 3 + u.id * 1.7) % HEAL_ROUND.length] * Math.PI;
+    var x = team.hq.x + Math.sin(a) * 6, z = team.hq.z + Math.cos(a) * 6;
+    return world.grid.isBlocked(x, z) ? rest : { x: x, z: z };
+  };
+
   /**
    * A marked lightning bolt this unit stands in and has noticed (it takes the AI a moment to react,
    * and it reacts the same way for every team), or null.
@@ -988,7 +1003,7 @@
       world.emit('unitRetreat', { unit: u.id, team: u.team });
     }
     if (u.retreating) {
-      var s = restSpot(team, u);
+      var s = AI.healSpot(world, u);
       world.setMove(u, s.x, s.z, 1);
       return true;
     }
