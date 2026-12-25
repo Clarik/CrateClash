@@ -79,6 +79,9 @@ test('tip: a medic is told when it can throw at a hurt friend, and B names what 
   assert.strictEqual(CC.contextTip(w), null);
   pal.hp = 30;
   assert.match(CC.contextTip(w).text, /healing acid/);
+  w.autoAim = true;
+  assert.strictEqual(CC.contextTip(w), null, 'auto aim throws by itself');
+  w.autoAim = false;
   medic.x = team.pad.x; medic.z = team.pad.z;
   for (let i = 0; i < 3; i++) team.pad.crates.push({ id: 900 + i, kind: 'normal', state: 'pad', padTeam: 0 });
   assert.match(CC.contextTip(w).text, /Grenadier \(3 crates\)/);

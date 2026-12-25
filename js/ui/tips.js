@@ -72,7 +72,7 @@
         }
       }
     }
-    if (w.mend && world.findPatient(u)) return { key: 'Click', text: 'throw healing acid at your hurt squad' };
+    if (w.mend && !world.autoAim && world.findPatient(u)) return { key: 'Click', text: 'throw healing acid at your hurt squad' };
     if (w.melee) return { key: 'Click', text: (w.melee === 'slam' ? 'slam (hits everyone around you)' : 'swing (hits everyone in front)') + ' · ' + u.ammo + ' left' };
     if (world.raid && !team.alive) return { key: null, text: 'Your base fell. Fight on beside your allies!' };
     return null;
