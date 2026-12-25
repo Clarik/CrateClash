@@ -6,7 +6,7 @@
  * attack that is going badly.
  * Unit level (every few tenths of a second): gather, build, defend, follow or attack; on top of
  * that every unit dodges incoming grenades and shells, falls back to base to heal when badly hurt,
- * and picks firing spots on high ground or behind cover.
+ * and picks firing spots on high ground or behind cover. Medics stay behind the fighters and go to whoever is hurt.
  */
 (function (root) {
   'use strict';
@@ -267,10 +267,17 @@
     if (noRocket) scores[1] = (full ? 2.2 : 0.2) + sh.heavy * 1.6 + sh.structure * 0.5;
     var turret = b.style.turret * (b.adapt === 'dig in' ? 2 : 1);
     if (freeSlot) scores[5] = 0.25 * turret + Math.min(1.5, (b.threatPower || 0) / 120) * turret;
+    // a medic pays off once there is a squad to look after, and more the more hurt it is
+    var medics = mobile.filter(isMedic).length;
+    if (!full && mobile.length >= 4 && medics < (mobile.length >= 8 ? 2 : 1)) {
+      var hp = 0, most = 0;
+      mobile.forEach(function (u) { hp += u.hp; most += u.maxHp; });
+      scores[CC.MEDIC] = 0.5 + 3 * (1 - hp / most);
+    }
     var bias = b.style.bias || {};
     for (var k in bias) scores[k] *= bias[k];
     if (b.adapt === 'rebuild') scores[2] *= 1.3;
-    if (world.time < 60) { scores[4] = scores[6] = 0; scores[5] *= 0.3; }
+    if (world.time < 60) { scores[4] = scores[6] = scores[CC.MEDIC] = 0; scores[5] *= 0.3; }
     return scores;
   };
 
@@ -416,7 +423,7 @@
     }
     // an attacking team still leaves one guard at home once it is big enough
     if (b.mode === 'attack' && !defenders.length && others.length >= 6) {
-      var guard = others.filter(function (u) { return u !== builder && gatherers.indexOf(u) < 0; })
+      var guard = others.filter(function (u) { return u !== builder && gatherers.indexOf(u) < 0 && !isMedic(u); })
         .sort(function (a, c) { return CC.dist(a.x, a.z, team.hq.x, team.hq.z) - CC.dist(c.x, c.z, team.hq.x, team.hq.z); })[0];
       if (guard) defenders.push(guard);
     }
@@ -568,6 +575,7 @@
     for (var i = 0; i < world.projectiles.length; i++) {
       var p = world.projectiles[i];
       if (p.team === u.team || !p.splash || p.tx == null || p.ttl > 1.4) continue;
+      if (CC.WEAPONS[p.weapon].mend && !world.hostile(p.team, u.team)) continue; // an ally's healing acid is welcome
       if (CC.dist(u.x, u.z, p.tx, p.tz) < p.splash + u.radius + 0.4) return p;
     }
     return null;
@@ -592,6 +600,7 @@
       s += CC.heightEdge(x, z, ex, ez) * 1.2;
       if (hurt && !world.lineOfSight(ex, ez, x, z, null)) s += w.arc ? 2.5 : 1.5;
       s -= CC.dist(u.x, u.z, x, z) * 0.12;
+      if (world.acid.length && world.acidAt(u.team, x, z, u.radius, true) > 0.5) s -= 1.5; // not in an enemy medic's acid
       return s;
     }
     var here = score(u.x, u.z);
@@ -617,6 +626,7 @@
     var e = enemiesNear(world, u.team, u.x, u.z, radius);
     if (!e) return false;
     if (leash && CC.dist(leash.x, leash.z, e.x, e.z) > leash.r) return false;
+    if (isMedic(u)) { keepBehind(world, u, e); return true; }
     var w = CC.WEAPONS[u.weapon];
     var d = CC.dist(u.x, u.z, e.x, e.z);
     var reach = world.rangeTo(u, e.x, e.z);
@@ -676,6 +686,101 @@
     if (d <= want && inSight) { u.moveTo = null; return true; }
     world.setMove(u, e.x, e.z, w.pellets ? reach * 0.45 : reach * 0.7);
     return true;
+  }
+
+  // ------------------------------------------------------------ medics
+
+  // look: how far a medic goes for a hurt friend; reach: share of its throwing range it closes in to;
+  // shy: enemies closer than this make it step back; behind: how far behind a fighter it stands
+  var CARE = { look: 18, reach: 0.75, shy: 8, behind: 4 };
+
+  function isMedic(u) { return !!CC.WEAPONS[u.weapon].mend; }
+
+  /** The closest squadmate a medic can shelter behind (never another medic, or someone on the way home), or null. */
+  function shelter(world, u, r, ok) {
+    var best = null, bestD = r;
+    world.teamUnits(u.team).forEach(function (f) {
+      if (f === u || isMedic(f) || f.retreating || ok && !ok(f)) return;
+      var d = CC.dist(u.x, u.z, f.x, f.z);
+      if (d < bestD) { bestD = d; best = f; }
+    });
+    return best;
+  }
+
+  /** Walk to the far side of a friend, seen from (x, z). */
+  function standBehind(world, u, f, x, z) {
+    var a = Math.atan2(f.x - x, f.z - z), r = CARE.behind + f.radius;
+    var bx = f.x + Math.sin(a) * r, bz = f.z + Math.cos(a) * r;
+    if (CC.dist(u.x, u.z, bx, bz) > 1.2) world.setMove(u, bx, bz, 0.8); else u.moveTo = null;
+  }
+
+  /** A medic with an enemy about: behind the nearest fighter, or backing off when it is on its own. */
+  function keepBehind(world, u, e) {
+    var f = shelter(world, u, 14);
+    if (f) { standBehind(world, u, f, e.x, e.z); return; }
+    if (CC.dist(u.x, u.z, e.x, e.z) > CARE.shy + 2) { u.moveTo = null; return; }
+    var a = Math.atan2(u.x - e.x, u.z - e.z);
+    world.setMove(u, u.x + Math.sin(a) * 3, u.z + Math.cos(a) * 3, 0.3);
+  }
+
+  /** The hurt friend a medic goes to: badly hurt, under fire and close by come first. It leaves home only with the squad. */
+  AI.pickPatient = function (world, u) {
+    var hq = world.teams[u.team].hq, leader = u.role === 'follow' ? world.playerUnit() : null;
+    var reach = CC.WEAPONS[u.weapon].range * CARE.reach;
+    var best = null, bestS = 0;
+    for (var i = 0; i < world.units.length; i++) {
+      var f = world.units[i];
+      if (f === u || !world.needsMending(u.team, f)) continue;
+      var d = CC.dist(u.x, u.z, f.x, f.z);
+      if (d > CARE.look) continue;
+      if (d > reach) {
+        if (f.retreating && CC.dist(f.x, f.z, hq.x, hq.z) > CC.BASE_HEAL_RADIUS) continue; // it is coming home anyway
+        if (u.role === 'defend' && CC.dist(f.x, f.z, hq.x, hq.z) > 24) continue;
+        if (leader && CC.dist(f.x, f.z, leader.x, leader.z) > 14) continue;
+      }
+      var s = 1.2 - f.hp / f.maxHp + (world.time - f.hurtT < 3 ? 0.3 : 0) + (f.team === u.team ? 0.2 : 0) + (f.id === u.patient ? 0.2 : 0) - d / CARE.look * 0.4;
+      if (s > bestS) { bestS = s; best = f; }
+    }
+    u.patient = best ? best.id : null;
+    return best;
+  };
+
+  /**
+   * A medic's own work, before its role: get within throwing range of a hurt friend, and on an attack walk behind the
+   * others instead of leading. (World.findPatient picks who it throws at.) True when it is busy with that.
+   */
+  AI.tend = function (world, u) {
+    var team = world.teams[u.team], b = team.brain;
+    var p = AI.pickPatient(world, u);
+    if (p) {
+      var reach = CC.WEAPONS[u.weapon].range * CARE.reach;
+      var e = enemiesNear(world, u.team, u.x, u.z, CARE.shy);
+      if (e) standBehind(world, u, p, e.x, e.z);
+      else if (CC.dist(u.x, u.z, p.x, p.z) > reach) world.setMove(u, p.x, p.z, reach * 0.8);
+      else u.moveTo = null;
+      return true;
+    }
+    if (u.role === 'follow') return false;
+    var boss = world.raid && world.boss && world.boss.alive ? world.boss : null;
+    var goal = boss || (u.role === 'attack' && b.attackTeam != null && attackAlive(world, b.attackTeam) ? world.teams[b.attackTeam].hq : null);
+    if (!goal || b.wave === 'rally' && u.role === 'attack' && aiControlled(world, team)) return false;
+    var f = shelter(world, u, Infinity, function (o) { return !o.static && !o.carrying && (o.role === 'attack' || boss && o.role !== 'gather'); });
+    if (f) { standBehind(world, u, f, goal.x, goal.z); return true; }
+    // nobody to go with: a medic does not take on a base or the boss by itself
+    var home = defendSlot(world, u);
+    if (CC.dist(u.x, u.z, home.x, home.z) > 1.2) world.setMove(u, home.x, home.z, 0.8);
+    return true;
+  };
+
+  /** A friendly puddle close by for someone hurt to stand in, or null. Never in a fight: standing still there costs more than it heals. */
+  function puddleNear(world, u) {
+    if (!world.acid.length || !world.needsMending(u.team, u) || enemiesNear(world, u.team, u.x, u.z, 14)) return null;
+    var best = null, bestD = 6;
+    world.acid.forEach(function (a) {
+      var d = CC.dist(u.x, u.z, a.x, a.z);
+      if (a.t > 1 && d < bestD && !world.hostile(a.team, u.team)) { bestD = d; best = a; }
+    });
+    return best;
   }
 
   function crateTaken(world, u, c) {
@@ -830,7 +935,7 @@
     mobile.forEach(function (u) { if (u.chase != null && !thieves.some(function (t) { return t.id === u.chase; })) u.chase = null; });
     thieves.forEach(function (th) {
       var have = mobile.filter(function (u) { return u.chase === th.id; }).length;
-      var free = mobile.filter(function (u) { return u.chase == null && !u.carrying && !u.static && !world.isPlayerControlled(u) && u.role !== 'build'; });
+      var free = mobile.filter(function (u) { return u.chase == null && !u.carrying && !u.static && !isMedic(u) && !world.isPlayerControlled(u) && u.role !== 'build'; });
       free.sort(function (a, c) { return CC.dist(a.x, a.z, th.x, th.z) - CC.dist(c.x, c.z, th.x, th.z); });
       for (var k = 0; k < free.length && have < CC.THIEF_CHASE.chasers; k++, have++) free[k].chase = th.id;
     });
@@ -872,6 +977,9 @@
     }
     u.escorting = null;
     if (engage(world, u, 18, { x: spot.x, z: spot.z, r: 16 })) return 'fight';
+    // hurt, and a medic has just thrown a puddle here: stand in it
+    var pool = puddleNear(world, u);
+    if (pool) { world.setMove(u, pool.x, pool.z, 1); return 'heal'; }
     // a beat of five points around the base, a new one every few seconds
     var step = Math.floor(world.time / 5 + u.id * 0.7) % 5;
     var ba = Math.atan2(team.dir.x, team.dir.z) + (step - 2) * 0.55;
@@ -895,8 +1003,11 @@
   /**
    * Where a unit that came home to heal goes. Foot soldiers walk a round of the base, close enough to keep healing,
    * instead of standing still. Tanks stay parked behind it, and so does everyone while raiders are near.
+   * A medic's puddle close by beats both.
    */
   AI.healSpot = function (world, u) {
+    var pool = puddleNear(world, u);
+    if (pool) return pool;
     var team = world.teams[u.team], rest = restSpot(team, u);
     if (u.type === 'tank' || (team.brain && team.brain.threat)) return rest;
     var a = Math.atan2(team.dir.x, team.dir.z) + HEAL_ROUND[Math.floor(world.time / 3 + u.id * 1.7) % HEAL_ROUND.length] * Math.PI;
@@ -1019,6 +1130,7 @@
     if (u.role !== 'attack') u.siege = null;
     if (AI.survive(world, u)) return;
     if (AI.chaseThief(world, u)) return;
+    if (isMedic(u) && u.role !== 'build' && AI.tend(world, u)) return;
     var team = world.teams[u.team];
     var b = team.brain;
     var pad = team.pad;

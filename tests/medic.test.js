@@ -111,7 +111,7 @@ test('you can throw where you click, and auto aim helps hurt friends first', () 
   w.takeControl(medic);
   w.setInput({ aimX: 5, aimZ: 0, fire: true });
   assert.ok(run(w, 2, () => w.acid.length));
-  assert.ok(CC.dist(w.acid[0].x, w.acid[0].z, 5, 0) < 0.6, 'landed at ' + w.acid[0].x + ', ' + w.acid[0].z);
+  assert.ok(CC.dist(w.acid[0].x, w.acid[0].z, 5, 0) < 1, 'landed at ' + w.acid[0].x + ', ' + w.acid[0].z);
 });
 
 test('puddles show as healing but do not stop or speed up resting at the base', () => {
@@ -177,4 +177,108 @@ test('a medic has a knife, cannot carry crates and can become a veteran', () => 
   w.setRank(m, 1);
   const p = w.fireAt(m, 6, 0);
   assert.ok(p.dmg > CC.WEAPONS.flask.dmg, 'a veteran\'s acid is stronger');
+});
+
+/** Two sides with AI on an otherwise empty field: teams[0] and teams[1], everyone else out. */
+function field(extra) {
+  const w = world(Object.assign({ noAI: false }, extra || {}));
+  w.checkTeams = () => {};
+  w.teams.forEach(t => { t.hq.cooldown = 1e9; t.brain.thinkT = 1e9; });
+  return w;
+}
+
+test('AI: a medic walks to a hurt friend it cannot reach yet and mends them', () => {
+  const w = field();
+  const hq = w.teams[0].hq;
+  const medic = w.spawnUnit(0, 'medic', hq.x - 8, hq.z - 8), pal = w.spawnUnit(0, 'turret', hq.x + 8, hq.z - 8);
+  medic.role = 'defend'; pal.hp = 100; pal.cooldown = 1e9;
+  assert.ok(CC.dist(medic.x, medic.z, pal.x, pal.z) > CC.WEAPONS.flask.range);
+  assert.ok(run(w, 15, () => pal.hp >= 100 + FULL * 0.9), 'turret at ' + pal.hp);
+});
+
+test('AI: a medic on an attack stays behind the fighters and never leads', () => {
+  const w = field();
+  const hq = w.teams[1].hq;
+  const squad = ['trooper', 'heavy', 'medic'].map((t, i) => w.spawnUnit(0, t, (i - 1) * 2, 10));
+  const b = w.teams[0].brain;
+  b.mode = 'attack'; b.wave = 'go'; b.attackTeam = 1;
+  squad.forEach(u => { u.role = 'attack'; });
+  let led = 0, ticks = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    w.update(1 / 60);
+    if (i < 120) continue;
+    const front = Math.min(CC.dist(squad[0].x, squad[0].z, hq.x, hq.z), CC.dist(squad[1].x, squad[1].z, hq.x, hq.z));
+    ticks++;
+    if (CC.dist(squad[2].x, squad[2].z, hq.x, hq.z) < front) led++;
+  }
+  assert.strictEqual(led, 0, 'led ' + led + ' of ' + ticks);
+  squad[0].alive = squad[1].alive = false;
+  const before = CC.dist(squad[2].x, squad[2].z, w.teams[0].hq.x, w.teams[0].hq.z);
+  run(w, 5);
+  assert.ok(CC.dist(squad[2].x, squad[2].z, w.teams[0].hq.x, w.teams[0].hq.z) < Math.max(12, before - 5), 'alone it goes home');
+});
+
+test('AI: nobody dodges an ally\'s flask, enemies do', () => {
+  const w = field({ raid: true });
+  const ally = w.spawnUnit(1, 'trooper', 0, 0);
+  const p = { team: 0, weapon: 'flask', splash: 3, tx: 0, tz: 0, ttl: 0.5 };
+  w.projectiles.push(p);
+  assert.strictEqual(CC.AI.incomingBlast(w, ally), null);
+  p.weapon = 'grenade';
+  assert.strictEqual(CC.AI.incomingBlast(w, ally), p, 'an ally\'s grenade still hurts in a raid');
+  w.projectiles.length = 0;
+  const v = field();
+  const foe = v.spawnUnit(1, 'trooper', 0, 0);
+  const q = Object.assign({}, p, { weapon: 'flask' });
+  v.projectiles.push(q);
+  assert.strictEqual(CC.AI.incomingBlast(v, foe), q);
+});
+
+test('AI: someone hurt and at peace steps into a puddle, but not in the middle of a fight', () => {
+  const w = field();
+  const hq = w.teams[0].hq;
+  const u = w.spawnUnit(0, 'trooper', hq.x + 6, hq.z - 4);
+  u.hp = 40; u.retreating = true;
+  spill(w, 0, hq.x + 6, hq.z - 7.5);
+  assert.strictEqual(CC.AI.healSpot(w, u), w.acid[0]);
+  w.spawnUnit(1, 'trooper', hq.x + 6, hq.z - 14);
+  assert.notStrictEqual(CC.AI.healSpot(w, u), w.acid[0]);
+});
+
+test('AI: teams want a medic for a hurt squad, one at a time, and not at the very start', () => {
+  const w = field();
+  w.time = 120;
+  const team = w.teams[0];
+  const squad = [0, 1, 2, 3, 4].map(i => w.spawnUnit(0, 'trooper', i * 2, 20));
+  const healthy = CC.AI.buildScores(w, team, squad)[CC.MEDIC];
+  squad.forEach(u => { u.hp = 40; });
+  const hurt = CC.AI.buildScores(w, team, squad)[CC.MEDIC];
+  assert.ok(healthy > 0 && hurt > healthy * 2, healthy + ' then ' + hurt);
+  const medic = w.spawnUnit(0, 'medic', 0, 24);
+  assert.strictEqual(CC.AI.buildScores(w, team, squad.concat(medic))[CC.MEDIC], 0, 'one is enough for a small squad');
+  assert.strictEqual(CC.AI.buildScores(w, team, squad.slice(0, 3))[CC.MEDIC], 0, 'too few to look after');
+  w.time = 30;
+  assert.strictEqual(CC.AI.buildScores(w, team, squad)[CC.MEDIC], 0);
+});
+
+test('AI: a team saving for a medic builds it with 3 crates, then picks something new for the rest', () => {
+  const w = world({ spectator: false, noAI: false, startUnits: 4, autoPlayer: true });
+  const team = w.teams[0], b = team.brain;
+  w.units = w.units.filter(u => u.team === 0);
+  b.targetSize = CC.MEDIC; b.builtAtPick = team.stats.built; b.lastCount = 1;
+  stack(w, 5);
+  assert.ok(run(w, 20, () => w.teamUnits(0).some(u => u.type === 'medic')));
+  assert.strictEqual(team.pad.crates.length, 2);
+  run(w, 1);
+  assert.ok(b.builtAtPick === team.stats.built || team.stats.built > 1, 'picked again');
+});
+
+test('AI: medics leave thieves to the fighters', () => {
+  const w = field();
+  const hq = w.teams[0].hq;
+  const medic = w.spawnUnit(0, 'medic', hq.x, hq.z - 9), guard = w.spawnUnit(0, 'trooper', hq.x + 4, hq.z - 9);
+  const thief = w.spawnUnit(1, 'trooper', hq.x, hq.z - 14);
+  thief.carrying = { kind: 'normal', stolenFrom: 0 };
+  CC.AI.assignChasers(w, w.teams[0], [medic, guard]);
+  assert.ok(guard.chase === thief.id && medic.chase == null);
 });

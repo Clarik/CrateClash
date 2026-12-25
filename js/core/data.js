@@ -84,7 +84,7 @@
     hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 23, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
     cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 19, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.2 } },
     // the medic's flask: lobbed over walls, it bursts into a puddle of healing acid (CC.ACID). dmg = what a whole puddle does to an enemy
-    flask: { name: 'Healing Acid', dmg: 24, cd: 3, range: 12, speed: 12, splash: 2.8, spread: 0.02, arc: true, mend: true, vs: { light: 1, heavy: 0.6, structure: 0 } },
+    flask: { name: 'Healing Acid', dmg: 24, cd: 2.5, range: 13, speed: 13, splash: 3, spread: 0.02, arc: true, mend: true, vs: { light: 1, heavy: 0.6, structure: 0 } },
     // the raid boss's guns
     bossCannon: { name: 'Titan Mortar', dmg: 70, cd: 1.6, range: 24, speed: 15, splash: 3.5, spread: 0.05, arc: true, vs: { light: 1, heavy: 0.9, structure: 1.4 } },
     bossRocket: { name: 'Titan Rockets', dmg: 40, cd: 9, range: 26, speed: 18, splash: 2.2, spread: 0.08, vs: { light: 1, heavy: 1, structure: 1.2 } },
@@ -109,7 +109,7 @@
    * splashBurn on landing, then heal and burn every `pulse` seconds while the puddle lasts. Puddles on top of each
    * other do not add up. A medic throws at friends below hurtBelow of their health.
    */
-  CC.ACID = { r: 2.8, secs: 4, pulse: 0.5, splashHeal: 15, heal: 4, splashBurn: 8, burn: 2, hurtBelow: 0.9 };
+  CC.ACID = { r: 3, secs: 4, pulse: 0.5, splashHeal: 20, heal: 5, splashBurn: 8, burn: 2, hurtBelow: 0.9 };
 
   CC.ARMORY_GUNS = ['sniper', 'scatter', 'sword', 'hammer'];
 
