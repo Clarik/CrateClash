@@ -22,7 +22,7 @@ test('free-for-all: a base another rival is already attacking looks less temptin
 });
 
 test('troop hints: every build has a short description', () => {
-  for (let k = 1; k <= CC.MAX_STACK; k++) {
+  for (let k = 1; k <= CC.RECIPE_COUNT; k++) {
     const r = CC.RECIPES[k];
     assert.ok(r.blurb && r.blurb.length > 20 && r.blurb.length < 110, k + ' ' + r.name + ': ' + r.blurb);
   }

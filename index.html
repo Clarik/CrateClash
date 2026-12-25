@@ -33,15 +33,15 @@
         <li>Crates drop into the arena. Walk to one and press <span class="key">E</span> to pick it up.</li>
         <li>Carry it to your <b>pad</b> (the ringed circle in front of your base) and press <span class="key">E</span> to stack it.</li>
         <li>Stand on the pad and press <span class="key">B</span>. The number of crates decides what you get:
-          <span class="recipeList"><b>1</b> Rocket Launcher · <b>2</b> Trooper · <b>3</b> Grenadier · <b>4</b> Heavy · <b>5</b> Turret · <b>6</b> Tank</span></li>
-        <li>Or let your squad build for you: press <span class="key">1</span>–<span class="key">6</span> to add builds to your <b>build list</b> (shown under the pad card). When the pad has enough crates for the first one, a squadmate walks over and builds it. <span class="key">~</span> takes the first one off. A full pad (6 crates) builds itself at once. Carrying a crate makes you 20% slower.</li>
+          <span class="recipeList"><b>1</b> Rocket Launcher · <b>2</b> Trooper · <b>3</b> Grenadier · <b>4</b> Heavy · <b>5</b> Turret · <b>6</b> Tank</span> A <b>Medic</b> also costs 3: put it on your build list (key <span class="key">7</span>).</li>
+        <li>Or let your squad build for you: press <span class="key">1</span>–<span class="key">7</span> to add builds to your <b>build list</b> (shown under the pad card). When the pad has enough crates for the first one, a squadmate walks over and builds it. <span class="key">~</span> takes the first one off. A full pad (6 crates) builds itself at once. Carrying a crate makes you 20% slower.</li>
         <li>Send your squad with <span class="key">Shift</span>+<span class="key">1</span>–<span class="key">4</span> and push into the enemy base.</li>
       </ol>
       <h3 class="playOnly">What each build gives you</h3>
       <ul id="troopList" class="playOnly troops"></ul>
       <p class="playOnly"><b>Backup:</b> each time a base falls to 75%, 50% and 25% health, 2 troopers come out to defend it, once per mark, already ranked (rank 1, then rank 2 at 25%). Every team gets this, yours included.</p>
-      <p><b>Healing:</b> badly hurt units go home and heal near their base until they are fit to fight again. A green plus beside the health bar shows it. Foot soldiers walk around the base meanwhile, tanks park behind it. Your own unit heals there too, once nobody has hit it for 3 seconds.</p>
-      <p class="playOnly"><b>Veterans:</b> troopers, grenadiers and heavies rank up by knocking out enemy units: rank 1 at 2 knockouts, rank 2 at 5, rank 3 at 10. Each rank adds 15% health and damage and a gold chevron over the unit. Turrets and tanks never rank up, and a rank is lost when the unit is knocked out.</p>
+      <p><b>Healing:</b> badly hurt units go home and heal near their base until they are fit to fight again. A green plus beside the health bar shows it. Foot soldiers walk around the base meanwhile, tanks park behind it. Your own unit heals there too, once nobody has hit it for 3 seconds. A <b>Medic</b> heals anywhere: its flask of acid leaves a green puddle for 4 seconds that mends everyone on your side standing in it (allied teams too) and stings enemies a little. Puddles on top of each other do not add up, and bases are not healed.</p>
+      <p class="playOnly"><b>Veterans:</b> troopers, grenadiers, heavies and medics rank up by knocking out enemy units: rank 1 at 2 knockouts, rank 2 at 5, rank 3 at 10. Each rank adds 15% health and damage and a gold chevron over the unit. Turrets and tanks never rank up, and a rank is lost when the unit is knocked out.</p>
       <p class="playOnly dim">The line just above the key bar tells you what you can do right now. The key bar shows only the main keys; this list has them all.</p>
       <p class="dim">The game screen starts <b>simple</b>: team health, your unit, your pad and build list. For team plans and scores, the order buttons, the crate recipe strip, a bigger map and every message, pick <b>Screen: Detailed</b> under More options on the setup screen.</p>
       <table class="playOnly">
@@ -52,7 +52,7 @@
         <tr><td><span class="key">I</span></td><td>Auto aim on or off: your gun shoots the closest enemy by itself (hold the mouse button to aim yourself)</td></tr>
         <tr><td><span class="key">B</span></td><td>Build from your pad</td></tr>
         <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Switch to another squad member</td></tr>
-        <tr><td><span class="key">1</span>–<span class="key">6</span> · <span class="key">~</span></td><td>Add a build to your build list (by crate count) · remove the first one</td></tr>
+        <tr><td><span class="key">1</span>–<span class="key">7</span> · <span class="key">~</span></td><td>Add a build to your build list (1 to 6 by crate count, 7 = Medic for 3 crates) · remove the first one</td></tr>
         <tr><td><span class="key">Shift</span>+<span class="key">1</span>–<span class="key">4</span></td><td>Squad order: follow, defend, attack, gather (or click the order buttons)</td></tr>
         <tr><td>Wheel · <span class="key">M</span> · <span class="key">U</span></td><td>Zoom · all sound on/off · music on/off (volumes are in ⚙ Settings)</td></tr>
         <tr><td><span class="key">H</span> · <span class="key">K</span></td><td>This help · hide the key bar</td></tr>
@@ -61,7 +61,7 @@
       </table>
       <h3 class="playOnly">Weapons</h3>
       <p class="playOnly">Shots fly fast but not instantly: watch for the glowing bolts and step aside to dodge them. Guns beat troopers, rockets and tank shells beat heavies and tanks, grenades and rockets wreck turrets and bases. Hills give longer range and harder hits, and a hill crest stops low shots.</p>
-      <p class="playOnly"><b>Melee:</b> every trooper, grenadier and heavy has a <b>knife</b> (<span class="key">F</span>): it turns to the nearest enemy in front of you and lunges a step to reach it, hits that one enemy only, and never an ally. Striped <b>armory crates</b> hand you a Long Rifle, Scattergun, <b>Sword</b> (hits everyone in an arc in front) or <b>Slam Hammer</b> (short wind-up, then hits everyone around you and knocks them back). Melee weapons break after a set number of swings.</p>
+      <p class="playOnly"><b>Melee:</b> every trooper, grenadier, heavy and medic has a <b>knife</b> (<span class="key">F</span>): it turns to the nearest enemy in front of you and lunges a step to reach it, hits that one enemy only, and never an ally. Striped <b>armory crates</b> hand you a Long Rifle, Scattergun, <b>Sword</b> (hits everyone in an arc in front) or <b>Slam Hammer</b> (short wind-up, then hits everyone around you and knocks them back). Melee weapons break after a set number of swings.</p>
       <p class="playOnly dim">Green kits repair your base when dropped on your pad. You can steal the top crate from an enemy pad, and they can steal from yours.</p>
       <h3 class="watchOnly">Watching the AI</h3>
       <p class="watchOnly">Every team is run by the AI, each with its own plan. Teams change their mood as the match turns and may switch plans after failed attacks. After 10 minutes every base starts to crumble, so a match always ends.</p>
@@ -88,6 +88,7 @@
       <div class="recipes">
         <div><b>1</b> Rocket Launcher</div><div><b>2</b> Trooper</div><div><b>3</b> Grenadier</div>
         <div><b>4</b> Heavy</div><div><b>5</b> Turret</div><div><b>6</b> Tank</div>
+        <div class="wide"><b>7</b> Medic: 3 crates, throws healing acid</div>
       </div>
       <div id="setup" class="choice"></div>
       <button id="resetSetupBtn" class="ghost small">Reset setup to defaults</button>

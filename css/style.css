@@ -82,6 +82,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; fon
 .good { color: #86efac; }
 .recipes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 14px 0 6px; font-size: 13px; }
 .recipes div { background: rgba(255,255,255,0.08); border-radius: 8px; padding: 6px; }
+.recipes .wide { grid-column: 1 / -1; }
 .recipes b { color: #f5a524; margin-right: 4px; }
 #setup { margin: 14px auto 4px; text-align: left; display: inline-block; }
 .teamRow { display: flex; align-items: center; gap: 8px; margin: 6px 0; transition: opacity .2s; }

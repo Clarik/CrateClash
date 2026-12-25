@@ -13,8 +13,8 @@
       if (!detailed) return [['Tab', 'next team'], ['F', 'follow action'], ['WASD', 'camera'], ['H', 'help']];
       return [['1-4', 'speed'], ['Space', 'hold'], ['Tab', 'next team'], ['F', 'follow action'], ['WASD', 'camera'], ['H', 'help'], ['K', 'hide bar']];
     }
-    if (!detailed) return [['WASD', 'move'], ['Click', 'shoot'], ['E', 'carry'], ['B', 'build'], ['1-6', 'build list'], ['H', 'help']];
-    return [['WASD', 'move'], ['Click', 'shoot'], ['F', 'knife'], ['E', 'carry'], ['B', 'build'], ['1-6 ~', 'build list'], ['⇧1-4', 'orders'], ['Tab', 'switch'], ['H', 'help']];
+    if (!detailed) return [['WASD', 'move'], ['Click', 'shoot'], ['E', 'carry'], ['B', 'build'], ['1-7', 'build list'], ['H', 'help']];
+    return [['WASD', 'move'], ['Click', 'shoot'], ['F', 'knife'], ['E', 'carry'], ['B', 'build'], ['1-7 ~', 'build list'], ['⇧1-4', 'orders'], ['Tab', 'switch'], ['H', 'help']];
   };
 
   /**
@@ -72,6 +72,7 @@
         }
       }
     }
+    if (w.mend && world.findPatient(u)) return { key: 'Click', text: 'throw healing acid at your hurt squad' };
     if (w.melee) return { key: 'Click', text: (w.melee === 'slam' ? 'slam (hits everyone around you)' : 'swing (hits everyone in front)') + ' · ' + u.ammo + ' left' };
     if (world.raid && !team.alive) return { key: null, text: 'Your base fell. Fight on beside your allies!' };
     return null;

@@ -168,7 +168,7 @@
     4: { kind: 'unit', unit: 'heavy', name: 'Heavy', blurb: 'Tough and slower, with a fast minigun; carries crates. Shreds troops, only scratches armor.' },
     5: { kind: 'unit', unit: 'turret', name: 'Turret', blurb: 'A long-range gun that never moves. Guards your base and pad.' },
     6: { kind: 'unit', unit: 'tank', name: 'Tank', blurb: 'Slow and very tough, with a big splash cannon; cannot carry crates. Breaks armor, turrets and bases.' },
-    7: { kind: 'unit', unit: 'medic', cost: 3, name: 'Medic', blurb: 'Throws healing acid: the puddle mends your side and stings enemies. Stays behind the front; cannot carry crates.' }
+    7: { kind: 'unit', unit: 'medic', cost: 3, name: 'Medic', blurb: 'Costs 3 crates. Throws healing acid: its puddle mends your side and stings enemies. Cannot carry crates.' }
   };
 
   CC.MEDIC = 7;               // the medic's key on the build list

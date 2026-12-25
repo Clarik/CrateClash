@@ -29,7 +29,7 @@
   (function () {
     var list = document.getElementById('troopList');
     var html = '';
-    for (var k = 1; k <= CC.MAX_STACK; k++) html += '<li><b>' + k + '</b> ' + CC.RECIPES[k].name + ': ' + CC.RECIPES[k].blurb + '</li>';
+    for (var k = 1; k <= CC.RECIPE_COUNT; k++) html += '<li><b>' + k + '</b> ' + CC.RECIPES[k].name + ': ' + CC.RECIPES[k].blurb + '</li>';
     if (list) list.innerHTML = html;
     var cards = document.querySelectorAll ? document.querySelectorAll('.recipes div') : [];
     Array.prototype.forEach.call(cards, function (d, i) { if (CC.RECIPES[i + 1]) d.title = CC.RECIPES[i + 1].blurb; });

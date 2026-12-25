@@ -10,14 +10,14 @@ function bare(extra) {
 
 test('key bar: the most-used keys on one short line, for playing and for watching', () => {
   const play = CC.keyBar(false, true).map(k => k[0]);
-  for (const k of ['WASD', 'Click', 'F', 'E', 'B', 'Tab', '1-6 ~', '⇧1-4', 'H']) assert.ok(play.includes(k), 'play bar has ' + k);
+  for (const k of ['WASD', 'Click', 'F', 'E', 'B', 'Tab', '1-7 ~', '⇧1-4', 'H']) assert.ok(play.includes(k), 'play bar has ' + k);
   const watch = CC.keyBar(true, true).map(k => k[0]);
   for (const k of ['1-4', 'Space', 'F', 'H', 'K']) assert.ok(watch.includes(k), 'watch bar has ' + k);
   const len = bar => bar.reduce((n, k) => n + k[0].length + k[1].length + 3, 0);
   assert.ok(len(CC.keyBar(false, true)) < 110, 'short enough for one line (' + len(CC.keyBar(false, true)) + ' characters)');
   // the simple screen: only the keys you need all the time, much shorter, and H still opens the full list
   const simple = CC.keyBar(false).map(k => k[0]);
-  assert.deepStrictEqual(simple, ['WASD', 'Click', 'E', 'B', '1-6', 'H']);
+  assert.deepStrictEqual(simple, ['WASD', 'Click', 'E', 'B', '1-7', 'H']);
   assert.ok(len(CC.keyBar(false)) < 70, 'simple bar is short (' + len(CC.keyBar(false)) + ' characters)');
   const simpleWatch = CC.keyBar(true).map(k => k[0]);
   assert.ok(simpleWatch.includes('Tab') && simpleWatch.includes('H') && !simpleWatch.includes('1-4'), 'speeds are on the watch bar buttons, not repeated');
@@ -70,4 +70,18 @@ test('tip: melee swings, the boss stomp, and fighting on after your base falls',
   w.update(1 / 60);
   assert.match(CC.contextTip(w).text, /Watching/);
   assert.strictEqual(CC.contextTip(new CC.World({ seed: 1, spectator: true, map: 'hills', teams: CC.makeTeams(CC.normalizeSetup({ mode: 'watch', map: 'hills', aiTeams: 2 }), 'hills', () => 0.3) })), null, 'no tips while watching');
+});
+
+test('tip: a medic is told when it can throw at a hurt friend, and B names what the pad really builds', () => {
+  const w = bare();
+  const team = w.teams[0], medic = w.spawnUnit(0, 'medic', 0, 0), pal = w.spawnUnit(0, 'trooper', 5, 0);
+  w.takeControl(medic);
+  assert.strictEqual(CC.contextTip(w), null);
+  pal.hp = 30;
+  assert.match(CC.contextTip(w).text, /healing acid/);
+  medic.x = team.pad.x; medic.z = team.pad.z;
+  for (let i = 0; i < 3; i++) team.pad.crates.push({ id: 900 + i, kind: 'normal', state: 'pad', padTeam: 0 });
+  assert.match(CC.contextTip(w).text, /Grenadier \(3 crates\)/);
+  w.queueBuild(CC.MEDIC);
+  assert.match(CC.contextTip(w).text, /Medic \(3 crates\)/);
 });

@@ -366,7 +366,7 @@
 
   /** One team on the simple screen: name, one short fact and its base health. */
   // Boss Raid roster: what each allied team has right now, as icon : count; a type with none left drops out
-  var ROSTER = [['trooper', '🪖'], ['grenadier', '💣'], ['heavy', '🛡️'], ['turret', '🗼'], ['tank', '🚜']];
+  var ROSTER = [['trooper', '🪖'], ['grenadier', '💣'], ['heavy', '🛡️'], ['medic', '🧪'], ['turret', '🗼'], ['tank', '🚜']];
   function roster(world, t) {
     if (!world.raid && !world.sides) return '';
     var count = {};
@@ -420,24 +420,24 @@
     var n = team.pad.crates.length;
     var u = world.playerUnit();
     var onPad = u && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;
-    var recipe = CC.RECIPES[n];
+    var recipe = world.padRecipe(team);
     var simple = !this.detailed;
     var head = simple ? (n === 0 ? 'Pad empty: bring crates' : 'Pad: ' + n + ' → ' + esc(recipe.name) + (onPad ? ' <span class="key">B</span> build' : '')) :
       n === 0 ? 'Your pad is empty. Bring crates.' :
       'Your pad: ' + n + ' crate' + (n > 1 ? 's' : '') + ' → ' + esc(recipe.name) +
       (onPad ? ' <span class="key">B</span> build now' : ' (stand on it, press B)');
     var strip = '';
-    for (var k = 1; k <= CC.MAX_STACK; k++) {
-      strip += '<span class="recipe' + (k === n ? ' on' : '') + '" title="' + esc(CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
+    for (var k = 1; k <= CC.RECIPE_COUNT; k++) {
+      strip += '<span class="recipe' + (n && k === world.padKey(team) ? ' on' : '') + '" title="' + esc(CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
     }
-    // your build list: a squadmate builds the first item as soon as the pad has that many crates
+    // your build list: a squadmate builds the first item as soon as the pad has the crates for it
     var q = team.buildQueue || [];
     var list = q.length ? q.map(function (k, i) {
       var why = i === 0 ? world.buildBlocked(team, k) : null;
       return '<span class="qi' + (i === 0 ? ' next' : '') + (why ? ' wait' : '') + '" title="' + esc(why || CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
     }).join('') + (simple ? '' : ' <span class="qhint"><span class="key">~</span> remove first</span>') :
-      (simple ? '<span class="qhint">empty (<span class="key">1</span>-<span class="key">6</span> to add)</span>' :
-        '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">6</span> to add (a full pad gets built anyway)</span>');
+      (simple ? '<span class="qhint">empty (<span class="key">1</span>-<span class="key">7</span> to add)</span>' :
+        '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">7</span> to add (a full pad gets built anyway)</span>');
     var first = q.length ? world.buildBlocked(team, q[0]) : null;
     if (first) list += ' <span class="qhint warn">' + esc(first) + '</span>';
     this.padEl.innerHTML = '<div>' + head + '</div>' + (simple ? '' : '<div class="strip">' + strip + '</div>') + '<div class="queue">Build list: ' + list + '</div>';
