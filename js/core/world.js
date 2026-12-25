@@ -347,8 +347,10 @@
     if (!aPushes && !bPushes) return null;
     if (this.isPlayerControlled(a)) return b;
     if (this.isPlayerControlled(b)) return a;
+    // the one home to heal waits for one on its way out, even while that one is turning and not pushing for a moment
+    var rests = a.retreating === b.retreating ? null : (a.retreating ? a : b), other = rests === a ? b : a;
+    if (rests && (other.moveTo || aPushes === bPushes)) return rests;
     if (aPushes !== bPushes) return aPushes ? b : a;
-    if (a.retreating !== b.retreating) return a.retreating ? a : b;
     return a.id < b.id ? a : b;
   };
 

@@ -188,6 +188,10 @@ test('a tank healing behind the base makes room for one driving out, and yours n
   assert.strictEqual(meet(0, 0), 'both', 'nobody drives: both shift a little');
   b.retreating = true;
   assert.strictEqual(meet(3, -3), 'b', 'the one coming home to heal waits');
+  assert.strictEqual(meet(0, -3), 'a', 'but one that just stands there makes room for it');
+  a.moveTo = { x: 9, z: 9, stop: 1 };
+  assert.strictEqual(meet(-1, -3), 'b', 'it also waits while the one driving out is turning');
+  a.moveTo = null;
   b.retreating = false;
   w.playerUnitId = a.id;
   assert.strictEqual(meet(3, -3), 'b', 'your tank has right of way');
