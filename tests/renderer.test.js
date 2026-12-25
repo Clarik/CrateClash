@@ -150,3 +150,24 @@ test('renderer: a medic\'s puddle is drawn on the slope it lies on, bubbles, fad
   assert.strictEqual(r.acidObjs.size, 0);
   assert.ok(geos.every((g) => freed.has(g)), 'its shapes are freed');
 });
+
+test('renderer: the troop bar\'s pictures: one for each build, made once per colour, and nothing left behind', () => {
+  const r = newRenderer(), target = [], clear = [];
+  assert.strictEqual(r.troopPictures(1), null, 'a browser that cannot read a drawing back: no pictures');
+  Object.assign(r.gl, {
+    getClearColor: (c) => c.setHex(0x123456), getClearAlpha: () => 1, setClearColor: (c, a) => clear.push([new THREE.Color(c).getHex(), a]), clear: noop,
+    setRenderTarget: (t) => target.push(t), readRenderTargetPixels: (t, x, y, w, h, px) => { px.fill(0); for (let i = 0; i < 4 * 50; i++) px[(w * 60 + 20) * 4 + i] = 200; }
+  });
+  const made = [], create = document.createElement;
+  document.createElement = () => { const c = { getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: noop }), toDataURL: () => 'pic' + made.push([c.width, c.height]) }; return c; };
+  const dispose = THREE.BufferGeometry.prototype.dispose;
+  let pics, freed = 0;
+  THREE.BufferGeometry.prototype.dispose = function () { freed++; return dispose.call(this); };
+  try { pics = r.troopPictures(0x3b82f6); assert.strictEqual(r.troopPictures(0x3b82f6), pics, 'made once'); } finally { document.createElement = create; THREE.BufferGeometry.prototype.dispose = dispose; }
+  assert.deepStrictEqual(Object.keys(pics).map(Number), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepStrictEqual(made[0], [50, 1], 'cut to what was drawn');
+  assert.strictEqual(made.length, 7);
+  assert.strictEqual(target[target.length - 1], null, 'the screen is drawn on again');
+  assert.deepStrictEqual(clear[clear.length - 1], [0x123456, 1], 'with its own background');
+  assert.ok(freed > 60, 'the models are freed: ' + freed);
+});

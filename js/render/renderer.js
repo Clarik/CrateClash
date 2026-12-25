@@ -228,6 +228,65 @@
     return { x: hit.x, z: hit.z };
   };
 
+  /**
+   * Small pictures of everything on the build list, drawn from the game's own models in a team's colour, for the troop
+   * bar: { recipe key: image address }. Made once per colour. Null when the browser cannot read a drawing back.
+   */
+  Renderer.prototype.troopPictures = function (color) {
+    this.pictures = this.pictures || {};
+    if (this.pictures[color]) return this.pictures[color];
+    var gl = this.gl, size = 112;
+    if (!gl.readRenderTargetPixels) return null;
+    var target = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+    var scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a93a0, 1.7));
+    var sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    sun.position.set(2, 5, 4);
+    scene.add(sun);
+    var canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
+    var px = new Uint8Array(size * size * 4), out = {};
+    var clear = gl.getClearColor(new THREE.Color()), clearAlpha = gl.getClearAlpha();
+    gl.setClearColor(0x000000, 0);
+    for (var n = 1; n <= CC.RECIPE_COUNT; n++) {
+      var r = CC.RECIPES[n], model = CC.makeUnitModel(r.unit || 'trooper', color), show = model.group, spare = [];
+      if (r.kind === 'weapon') { show = model.rocket; show.visible = true; spare.push(model.group); show.removeFromParent(); }
+      // tools that are put away (sword, hammer, launcher) would only make the picture smaller
+      show.traverse(function (o) { if (!o.visible) spare.push(o); });
+      spare.forEach(function (o) { o.removeFromParent(); });
+      scene.add(show);
+      var ball = new THREE.Box3().setFromObject(show).getBoundingSphere(new THREE.Sphere());
+      var away = ball.radius * 0.92 / Math.sin(12 * Math.PI / 180);
+      cam.position.set(0.55, 0.6, 1).normalize().multiplyScalar(away).add(ball.center);
+      cam.lookAt(ball.center);
+      gl.setRenderTarget(target);
+      gl.clear();
+      gl.render(scene, cam);
+      gl.readRenderTargetPixels(target, 0, 0, size, size, px);
+      // what comes back is upside down, in linear light and multiplied by its own see-through edge
+      var image = pen.createImageData(size, size), x0 = size, x1 = 0, y0 = size, y1 = 0;
+      for (var y = 0; y < size; y++) for (var x = 0; x < size; x++) {
+        var from = ((size - 1 - y) * size + x) * 4, to = (y * size + x) * 4, a = px[from + 3];
+        for (var c = 0; c < 3; c++) {
+          var v = a ? Math.min(1, px[from + c] / a) : 0;
+          image.data[to + c] = 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+        }
+        image.data[to + 3] = a;
+        if (a) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      }
+      // cut to the troop itself, so it fills its button
+      canvas.width = Math.max(1, x1 - x0 + 1); canvas.height = Math.max(1, y1 - y0 + 1);
+      pen.putImageData(image, -x0, -y0);
+      out[n] = canvas.toDataURL();
+      scene.remove(show);
+      free(show);
+      spare.forEach(free);
+    }
+    gl.setRenderTarget(null);
+    gl.setClearColor(clear, clearAlpha);
+    target.dispose();
+    return (this.pictures[color] = out);
+  };
+
   // ------------------------------------------------------------ per-frame sync
 
   Renderer.prototype.sync = function (world, dt, aim) {
