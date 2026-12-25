@@ -291,6 +291,12 @@
     return { x: x / units.length, z: z / units.length };
   }
 
+  /** The attackers that are really on their way: those that went home to heal don't count, so nobody waits for them. */
+  function onTheWay(attackers) {
+    var fit = attackers.filter(function (u) { return !u.retreating; });
+    return fit.length ? fit : attackers;
+  }
+
   AI.thinkTeam = function (world, team) {
     var b = team.brain;
     var mobile = world.teamUnits(team.id, true);
@@ -522,8 +528,9 @@
     }
     if (b.wave === 'rally') {
       var rp = AI.rallyPoint(team, world);
-      var ready = attackers.filter(function (u) { return CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
-      if (b.rallyT > CC.AGGRO.rallyMax || (attackers.length > 0 && ready >= attackers.length * 0.7)) b.wave = 'go';
+      var coming = onTheWay(attackers);
+      var ready = coming.filter(function (u) { return CC.dist(u.x, u.z, rp.x, rp.z) < 7; }).length;
+      if (b.rallyT > CC.AGGRO.rallyMax || (coming.length > 0 && ready >= coming.length * 0.7)) b.wave = 'go';
     }
     var homeDefense = AI.powerNear(world, team.id, team.hq.x, team.hq.z, 18);
     var callOff = null;
@@ -531,7 +538,7 @@
     else if (s.threat > homeDefense * 1.1 && s.threat > 60) callOff = 'home';
     else if (b.wave === 'go' && attackers.length) {
       var c = centroid(attackers);
-      b.waveCenter = c;
+      b.waveCenter = centroid(onTheWay(attackers));
       var ours = 0;
       attackers.forEach(function (u) { ours += AI.power(u); });
       var theirs = AI.enemyPowerNear(world, team.id, c.x, c.z, 15);

@@ -89,6 +89,25 @@ test('carrying a crate slows you by 20%', () => {
   assert.strictEqual(CC.CARRY_SLOW, 0.8);
 });
 
+test('an attack wave does not wait for members that went home to heal', () => {
+  const w = duel(3);
+  const team = w.teams[0], foe = w.teams[1].hq;
+  w.units = w.units.filter((u) => u.team !== 1);
+  while (w.teamUnits(0, true).length < 6) w.spawnUnit(0, 'trooper', 0, 0);
+  const all = w.teamUnits(0, true).slice(0, 6), front = all.slice(0, 3), home = all.slice(3);
+  w.units = all;
+  const b = team.brain;
+  b.mode = 'attack'; b.wave = 'go'; b.attackTeam = 1; b.rallyT = 5;
+  all.forEach((u) => { u.role = 'attack'; });
+  // three push on past the middle of the field, three badly hurt ones rest behind their base
+  front.forEach((u, i) => { u.x = team.hq.x * -0.2 + i * 1.5; u.z = team.hq.z * -0.2; });
+  home.forEach((u, i) => { u.x = team.hq.x + i * 1.5; u.z = team.hq.z - team.dir.z * 4; u.hp = u.maxHp * 0.2; u.retreating = true; });
+  AI.strategy(w, team, all, AI.sizeUp(w, team));
+  assert.strictEqual(b.mode, 'attack');
+  assert.ok(CC.dist(b.waveCenter.x, b.waveCenter.z, front[1].x, front[1].z) < 1, 'the wave is where its fit members are');
+  front.forEach((u) => { u.moveTo = null; AI.act(w, u); assert.ok(u.moveTo && CC.dist(u.moveTo.x, u.moveTo.z, foe.x, foe.z) < 1, 'and they walk on to the enemy base'); });
+});
+
 test('a guard does not stand beside a squadmate who has no crate to fetch', () => {
   const w = duel(3);
   const team = w.teams[0];
