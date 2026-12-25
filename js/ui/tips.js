@@ -57,7 +57,7 @@
       return onPad ? { key: 'E', text: 'stack the crate on your pad' } : { key: null, text: 'Carry the crate to your pad, then press E' };
     }
     if (onPad && team.pad.crates.length > 0) {
-      return { key: 'B', text: 'build a ' + CC.RECIPES[team.pad.crates.length].name + ' (' + team.pad.crates.length + ' crates)' };
+      return { key: 'B', text: 'build a ' + world.padRecipe(team).name + ' (' + team.pad.crates.length + ' crates)' };
     }
     if (u.canCarry) {
       // standing on an enemy pad with crates on it: steal the top one

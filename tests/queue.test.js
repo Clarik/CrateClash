@@ -64,7 +64,7 @@ test('~ removes the first item, the list holds six, and watching has no list', (
   assert.deepStrictEqual(team.buildQueue, [4, 6]);
   for (let i = 0; i < 10; i++) w.queueBuild(2);
   assert.strictEqual(team.buildQueue.length, CC.QUEUE_MAX);
-  assert.ok(!w.queueBuild(7), 'no 7-crate recipe');
+  assert.ok(!w.queueBuild(8), 'there is no build 8');
   const ev = w.drainEvents();
   assert.ok(ev.some(e => e.type === 'queue'));
   assert.ok(ev.some(e => e.type === 'notice' && /full/.test(e.text)));

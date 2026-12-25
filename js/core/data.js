@@ -83,6 +83,8 @@
     turretGun: { name: 'Turret Gun', dmg: 12, cd: 0.4, range: 20, speed: 25, splash: 0, spread: 0.03, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
     hqGun: { name: 'Base Gun', dmg: 12, cd: 0.5, range: 18, speed: 23, splash: 0, spread: 0.05, vs: { light: 1, heavy: 0.8, structure: 0.5 } },
     cannon: { name: 'Tank Cannon', dmg: 60, cd: 1.8, range: 17, speed: 19, splash: 3, spread: 0.02, shell: true, vs: { light: 0.8, heavy: 1.3, structure: 1.2 } },
+    // the medic's flask: lobbed over walls, it bursts into a puddle of healing acid (CC.ACID). dmg = what a whole puddle does to an enemy
+    flask: { name: 'Healing Acid', dmg: 24, cd: 3, range: 12, speed: 12, splash: 2.8, spread: 0.02, arc: true, mend: true, vs: { light: 1, heavy: 0.6, structure: 0 } },
     // the raid boss's guns
     bossCannon: { name: 'Titan Mortar', dmg: 70, cd: 1.6, range: 24, speed: 15, splash: 3.5, spread: 0.05, arc: true, vs: { light: 1, heavy: 0.9, structure: 1.4 } },
     bossRocket: { name: 'Titan Rockets', dmg: 40, cd: 9, range: 26, speed: 18, splash: 2.2, spread: 0.08, vs: { light: 1, heavy: 1, structure: 1.2 } },
@@ -102,6 +104,13 @@
     knife: { name: 'Knife', dmg: 40, cd: 0.7, range: 1.5, speed: 1, splash: 0, spread: 0, melee: 'stab', sweep: 1.4, lunge: 1.2, vs: { light: 1, heavy: 0.7, structure: 0.15 } }
   };
 
+  /*
+   * Healing acid: mends the thrower's side (allied teams too) and stings enemies; bases feel nothing. splashHeal and
+   * splashBurn on landing, then heal and burn every `pulse` seconds while the puddle lasts. Puddles on top of each
+   * other do not add up. A medic throws at friends below hurtBelow of their health.
+   */
+  CC.ACID = { r: 2.8, secs: 4, pulse: 0.5, splashHeal: 15, heal: 4, splashBurn: 8, burn: 2, hurtBelow: 0.9 };
+
   CC.ARMORY_GUNS = ['sniper', 'scatter', 'sword', 'hammer'];
 
   /** Damage multiplier of a weapon against an armor class. */
@@ -116,11 +125,12 @@
     return w.dmg * (w.pellets ? w.pellets * 0.6 : 1) / w.cd * CC.damageMult(weapon, armor) * (w.splash || w.melee === 'slam' || w.melee === 'sweep' ? 1.25 : 1);
   };
 
-  /** Unit types. canCarry = can pick up crates. static = never moves. */
+  /** Unit types. canCarry = can pick up crates (and special guns). knife = has a knife all the same. static = never moves. */
   CC.UNIT_TYPES = {
     trooper: { name: 'Trooper', hp: 100, speed: 6, radius: 0.45, height: 1.8, weapon: 'blaster', canCarry: true, armor: 'light' },
     grenadier: { name: 'Grenadier', hp: 110, speed: 5.5, radius: 0.45, height: 1.8, weapon: 'grenade', canCarry: true, armor: 'light' },
     heavy: { name: 'Heavy', hp: 220, speed: 4.6, radius: 0.6, height: 2.2, weapon: 'minigun', canCarry: true, armor: 'heavy' },
+    medic: { name: 'Medic', hp: 100, speed: 5.8, radius: 0.45, height: 1.8, weapon: 'flask', canCarry: false, knife: true, armor: 'light' },
     turret: { name: 'Turret', hp: 300, speed: 0, radius: 0.8, height: 1.8, weapon: 'turretGun', canCarry: false, static: true, armor: 'structure' },
     tank: { name: 'Tank', hp: 600, speed: 3.6, radius: 1.25, height: 1.8, weapon: 'cannon', canCarry: false, armor: 'heavy' },
     // Boss Raid only: the boss and the drones it calls in
@@ -141,7 +151,6 @@
     // v4.9: left alone for boredAfter seconds it turns on a base; and now and then it leaps onto one (a base smash)
     boredAfter: 10, smashR: 5.5, smashDmg: 70, smashBaseDmg: 350, smashWeight: 2, smashWeightBase: 4 };
 
-  /** What a stack of N crates on your pad builds when you press Build. */
   /**
    * Squad veterans: units that cost 1 to 4 crates (troopers, grenadiers, heavies) rank up by knocking out
    * enemy units. Each rank adds a share of the unit's health and damage. Turrets and tanks never rank up,
@@ -149,6 +158,8 @@
    */
   CC.VETERAN = { kills: [2, 5, 10], bonus: 0.15, maxCrates: 4 };
 
+  // What a stack of N crates on your pad builds, by its key on the build list. 1 to 6 cost that many crates. A build
+  // with its own cost (the medic) shares its stack with another one, so it is only made when the list asks for it.
   // blurb: what each build is and what it is good at, shown as a hint when you add it to your build list and in the help panel
   CC.RECIPES = {
     1: { kind: 'weapon', weapon: 'rocket', name: 'Rocket Launcher', blurb: 'Not a troop: a squadmate swaps their gun for 10 rockets. Splash; strong vs tanks, heavies and bases.' },
@@ -156,12 +167,19 @@
     3: { kind: 'unit', unit: 'grenadier', name: 'Grenadier', blurb: 'Lobs grenades over cover and carries crates. Best at breaking bases and groups of troops.' },
     4: { kind: 'unit', unit: 'heavy', name: 'Heavy', blurb: 'Tough and slower, with a fast minigun; carries crates. Shreds troops, only scratches armor.' },
     5: { kind: 'unit', unit: 'turret', name: 'Turret', blurb: 'A long-range gun that never moves. Guards your base and pad.' },
-    6: { kind: 'unit', unit: 'tank', name: 'Tank', blurb: 'Slow and very tough, with a big splash cannon; cannot carry crates. Breaks armor, turrets and bases.' }
+    6: { kind: 'unit', unit: 'tank', name: 'Tank', blurb: 'Slow and very tough, with a big splash cannon; cannot carry crates. Breaks armor, turrets and bases.' },
+    7: { kind: 'unit', unit: 'medic', cost: 3, name: 'Medic', blurb: 'Throws healing acid: the puddle mends your side and stings enemies. Stays behind the front; cannot carry crates.' }
   };
+
+  CC.MEDIC = 7;               // the medic's key on the build list
+  CC.RECIPE_COUNT = 7;
+
+  /** How many crates a build uses. */
+  CC.costOf = function (n) { return CC.RECIPES[n].cost || +n; };
 
   /** Whether a unit type can become a veteran: only units built from 4 crates or fewer. */
   CC.canRankUp = function (type) {
-    for (var n = 1; n <= CC.VETERAN.maxCrates; n++) if (CC.RECIPES[n].kind === 'unit' && CC.RECIPES[n].unit === type) return true;
+    for (var n = 1; n <= CC.RECIPE_COUNT; n++) if (CC.RECIPES[n].kind === 'unit' && CC.RECIPES[n].unit === type) return CC.costOf(n) <= CC.VETERAN.maxCrates;
     return false;
   };
 

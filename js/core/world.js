@@ -12,6 +12,8 @@
     this.units = [];
     this.crates = [];
     this.projectiles = [];
+    this.acid = [];                  // puddles of healing acid: { id, team, owner, x, z, r, t (seconds left), power }
+    this.acidT = CC.ACID.pulse;      // seconds to the next pulse of all of them
     this.events = [];
     this.result = null;              // 'win' | 'lose' | null
     this.autoPlayer = !!opts.autoPlayer;
@@ -112,7 +114,7 @@
       reinforceCd: 0,
       backupsCalled: 0,    // how many of the base's backups (at 75%, 50% and 25% health) have come
       squadOrder: 'gather',
-      buildQueue: [],      // your list of what to build next, by crate count (number keys add, ~ removes the first)
+      buildQueue: [],      // your list of what to build next, by CC.RECIPES key (number keys add, ~ removes the first)
       stats: { built: 0, kills: 0, lost: 0, bossDmg: 0, allyHurt: 0, allyKills: 0, basesDown: 0 },
       downT: 0,            // Endless War: seconds until a knocked-out base is back
       backupCd: 0,         // Endless War: seconds until the base can call backup again
@@ -196,7 +198,7 @@
       target: null, scanT: this.rng.next() * 0.2, aiT: this.rng.next() * 0.25,
       crateTarget: null, walk: 0, flash: 0, aimHold: 0, siege: null,
       armor: t.armor || 'light', hurtT: -99, retreating: false,
-      knife: !!t.canCarry, knifeCd: 0, slam: null, swingT: 0,
+      knife: !!(t.canCarry || t.knife), knifeCd: 0, slam: null, swingT: 0,
       kills: 0, rank: 0, baseHp: t.hp
     };
     this.units.push(u);
@@ -567,24 +569,30 @@
 
   // ---------------------------------------------------------------- building
 
+  /** The CC.RECIPES key of what the team's whole stack makes right now: a medic only when it is next on the build list. */
+  World.prototype.padKey = function (team) {
+    var n = team.pad.crates.length, next = team.buildQueue[0];
+    return next && CC.costOf(next) === n ? next : n;
+  };
+
   /** What the team's pad would build right now, or null. */
   World.prototype.padRecipe = function (team) {
-    return CC.RECIPES[team.pad.crates.length] || null;
+    return CC.RECIPES[this.padKey(team)] || null;
   };
 
   /**
-   * Build from the crates on the unit's own pad. Returns { ok, reason, recipe }.
-   * The unit must stand on its team's pad.
+   * Build from the crates on the unit's own pad: `key` of CC.RECIPES, or what the whole stack makes.
+   * Returns { ok, reason, recipe }. The unit must stand on its team's pad.
    */
-  World.prototype.tryBuild = function (u, count) {
+  World.prototype.tryBuild = function (u, key) {
     var team = this.teams[u.team];
     var pad = team.pad;
     if (!u.alive) return { ok: false, reason: 'dead' };
     if (CC.dist(u.x, u.z, pad.x, pad.z) > pad.r) return { ok: false, reason: 'Stand on your pad to build' };
     var all = pad.crates.length;
-    if (count && count > all) return { ok: false, reason: 'Stack ' + count + ' crates first' };
+    if (key && CC.costOf(key) > all) return { ok: false, reason: 'Stack ' + CC.costOf(key) + ' crates first' };
     // building from the top of a taller stack uses only the top crates and leaves the rest
-    var n = count || all;
+    var n = key || this.padKey(team);
     var recipe = CC.RECIPES[n];
     if (!recipe) return { ok: false, reason: 'Stack crates on your pad first' };
     if (team.buildCd > 0) return { ok: false, reason: 'Wait a moment' };
@@ -596,7 +604,7 @@
   };
 
   /**
-   * Turn the top n crates of a team's pad into what they make. A weapon goes to `u`.
+   * Make build n (a CC.RECIPES key) from the top crates of a team's pad. A weapon goes to `u`.
    * Callers check range, cooldown and who can hold a weapon first.
    */
   World.prototype.buildStack = function (team, n, u, popped) {
@@ -621,7 +629,8 @@
       if (this.teamUnits(team.id, true).length >= CC.MOBILE_CAP) return { ok: false, reason: 'Squad is full (' + CC.MOBILE_CAP + ')' };
       made = this.spawnAtBase(team, recipe.unit);
     }
-    var used = pad.crates.splice(all - n, n);
+    var cost = CC.costOf(n);
+    var used = pad.crates.splice(all - cost, cost);
     for (var k = 0; k < used.length; k++) {
       var idx = this.crates.indexOf(used[k]);
       if (idx >= 0) this.crates.splice(idx, 1);
@@ -709,14 +718,53 @@
     return s - focus * 0.25;
   };
 
-  /** Best enemy unit in range and sight, else an enemy HQ in range. */
+  /** Would healing acid thrown by this team do this unit any good? */
+  World.prototype.needsMending = function (teamId, u) {
+    return u.alive && u.hp < u.maxHp * CC.ACID.hurtBelow && !this.hostile(teamId, u.team);
+  };
+
+  /** Seconds left on the longest-lasting puddle a unit of this radius at (x, z) stands in that heals (or, with `foe`, burns) the team, or 0. */
+  World.prototype.acidAt = function (teamId, x, z, radius, foe) {
+    var left = 0;
+    for (var i = 0; i < this.acid.length; i++) {
+      var a = this.acid[i];
+      if (this.hostile(a.team, teamId) === !!foe && a.t > left && CC.dist(x, z, a.x, a.z) - radius <= a.r) left = a.t;
+    }
+    return left;
+  };
+
+  /**
+   * Who a medic throws at: the hurt friend (itself included) in reach where one flask does the most good, counting
+   * the hurt friends standing beside it. Someone already standing in a fresh puddle can wait.
+   */
+  World.prototype.findPatient = function (u) {
+    var A = CC.ACID, best = null, bestS = 0, sight = this.sight(), self = this;
+    var full = A.splashHeal + A.heal * A.secs / A.pulse;
+    var hurt = this.units.filter(function (f) { return self.needsMending(u.team, f); });
+    for (var i = 0; i < hurt.length; i++) {
+      var f = hurt[i], d = CC.dist(u.x, u.z, f.x, f.z) - f.radius;
+      if (f !== u && (d > this.rangeTo(u, f.x, f.z) || d > sight)) continue;
+      var good = 0;
+      for (var j = 0; j < hurt.length; j++) {
+        var h = hurt[j];
+        if (h !== f && CC.dist(f.x, f.z, h.x, h.z) > A.r) continue;
+        good += Math.min(full, h.maxHp - h.hp) * (this.acidAt(h.team, h.x, h.z, h.radius) > 1 ? 0.2 : 1) * (1.5 - h.hp / h.maxHp);
+      }
+      if (good > bestS) { bestS = good; best = f; }
+    }
+    return best;
+  };
+
+  /** Best enemy unit in range and sight, else an enemy HQ in range. A medic looks for a hurt friend first and leaves bases alone. */
   World.prototype.findTarget = function (u) {
     var w = CC.WEAPONS[u.weapon];
+    var patient = w.mend ? this.findPatient(u) : null;
+    if (patient) return patient;
     var best = null, bestS = Infinity;
     var sight = this.sight();
     var maxD = sight;
     // sieging units hit the base they were sent to unless someone is right on top of them
-    var sieging = u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range) &&
+    var sieging = !w.mend && u.siege != null && this.teams[u.siege] && this.canHit(u, this.teams[u.siege].hq, w.range) &&
       CC.pointBoxDist(u.x, u.z, this.teams[u.siege].hq) <= sight;
     if (sieging) maxD = Math.min(5, sight);
     for (var i = 0; i < this.units.length; i++) {
@@ -730,7 +778,7 @@
       if (!w.arc && !this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
       best = e; bestS = sc;
     }
-    if (best) return best;
+    if (best || w.mend) return best;
     if (sieging) return this.teams[u.siege].hq;
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
@@ -742,10 +790,12 @@
 
   /**
    * Auto aim's pick: the closest enemy unit your weapon can reach and see (the boss counts), else the closest
-   * enemy base in reach. Distance alone decides, so it is easy to predict.
+   * enemy base in reach. Distance alone decides, so it is easy to predict. A medic aims at hurt friends first.
    */
   World.prototype.autoAimTarget = function (u) {
     var w = CC.WEAPONS[u.weapon];
+    var patient = w.mend ? this.findPatient(u) : null;
+    if (patient) return patient;
     var best = null, bestD = Infinity, sight = this.sight();
     for (var i = 0; i < this.units.length; i++) {
       var e = this.units[i];
@@ -755,7 +805,7 @@
       if (!w.arc && !this.lineOfSight(u.x, u.z, e.x, e.z, null)) continue;
       best = e; bestD = d;
     }
-    if (best) return best;
+    if (best || w.mend) return best;
     for (var t = 0; t < this.teams.length; t++) {
       var team = this.teams[t];
       if (!this.hostile(u.team, team.id) || !team.alive || team.hq.hp <= 0) continue;
@@ -792,7 +842,7 @@
       var lead = Math.min(0.6, CC.dist(u.x, u.z, t.x, t.z) / (w.speed || 20)) * this.leadFor(u);
       tx += (t.vx || 0) * lead; tz += (t.vz || 0) * lead;
     }
-    u.facing = Math.atan2(tx - u.x, tz - u.z);
+    if (t !== u) u.facing = Math.atan2(tx - u.x, tz - u.z);
     if (u.carrying || u.cooldown > 0 || this.time < (u.autoReadyT || 0)) return;
     if (this.raid && this.allyInLine(u, tx, tz)) { u.cooldown = 0.15; return; }
     this.fireAt(u, tx, tz);
@@ -811,6 +861,7 @@
   World.prototype.allyInLine = function (u, tx, tz) {
     if (!this.raid) return null;
     var w = CC.WEAPONS[u.weapon];
+    if (w.mend) return null; // healing acid does allies good
     if (w.melee) {
       // a stab only finds enemies; a sweep or slam hits every ally in its reach
       if (w.melee === 'stab') return null;
@@ -856,7 +907,10 @@
     if (aimY == null) aimY = targetGround + 1.0;
     var dx = tx - u.x, dz = tz - u.z;
     var d = Math.sqrt(dx * dx + dz * dz);
-    if (d < 0.05) return null;
+    if (d < 0.05) {
+      if (!w.mend) return null;
+      dx = Math.sin(u.facing); dz = Math.cos(u.facing); // a medic mending itself throws at its own feet
+    }
     u.facing = Math.atan2(dx, dz);
     u.aimAt = Math.atan2(dx, dz);
     var spread = w.spread * this.aimSpread(u) * this.weatherSpread() / edge;
@@ -877,12 +931,13 @@
       };
       if (w.arc || w.shell) {
         // lobbed: grenades fly over walls, tank shells drop a little on the way
-        var dd = CC.clamp(d, 2, range);
+        var hand = w.mend ? u.radius + 0.3 : 0; // a flask is measured from the hand, so the puddle lands where it is aimed
+        var dd = CC.clamp(d - hand, hand ? 1 : 2, range);
         var time = dd / w.speed;
         var landY = w.arc ? targetGround : aimY;
         p.vy = (landY - sy + 0.5 * CC.GRAVITY * time * time) / time;
         p.ttl = time + (w.arc ? 1 : 0.6);
-        p.tx = u.x + Math.sin(ang) * dd; p.tz = u.z + Math.cos(ang) * dd;
+        p.tx = u.x + Math.sin(ang) * (dd + hand); p.tz = u.z + Math.cos(ang) * (dd + hand);
       }
       this.projectiles.push(p);
     }
@@ -1144,7 +1199,9 @@
     var t = u.target;
     if (!t) return;
     if (!this.canHit(u, t, w.range)) { u.target = null; return; }
-    var want = Math.atan2(t.x - u.x, t.z - u.z);
+    // a friend who has been healed since the last look needs no flask
+    if (w.mend && t.team != null && !this.hostile(u.team, t.team) && !this.needsMending(u.team, t)) { u.target = null; return; }
+    var want = t === u ? u.facing : Math.atan2(t.x - u.x, t.z - u.z);
     u.facing += CC.angleDiff(u.facing, want) * Math.min(1, dt * 14);
     if (u.cooldown <= 0) {
       // lead moving targets only part of the way, so a unit that keeps moving or changes direction can dodge
@@ -1165,8 +1222,11 @@
     }
   };
 
-  /** src: the unit that dealt the damage, or its id (for a shot), if any: it gets the credit for a knockout. */
-  World.prototype.damageUnit = function (u, amount, byTeam, weapon, src) {
+  /**
+   * src: the unit that dealt the damage, or its id (for a shot), if any: it gets the credit for a knockout.
+   * drip: a puddle wearing the unit down, which does not count as a hit on a crate carrier.
+   */
+  World.prototype.damageUnit = function (u, amount, byTeam, weapon, src, drip) {
     if (!u.alive) return;
     if (weapon) amount *= CC.damageMult(weapon, u.armor);
     if (this.raid && byTeam != null && byTeam !== u.team) {
@@ -1181,7 +1241,7 @@
     u.flash = 0.15;
     if (u.hp <= 0) { this.killUnit(u, byTeam, src); return; }
     // an AI crate carrier that keeps getting hit drops the crate and fights back (see AI.carrierHit)
-    if (u.carrying && CC.AI && !this.noAI && byTeam != null && this.hostile(u.team, byTeam) && !this.isPlayerControlled(u)) CC.AI.carrierHit(this, u, amount);
+    if (u.carrying && !drip && CC.AI && !this.noAI && byTeam != null && this.hostile(u.team, byTeam) && !this.isPlayerControlled(u)) CC.AI.carrierHit(this, u, amount);
   };
 
   World.prototype.damageHq = function (team, amount, byTeam, weapon) {
@@ -1320,7 +1380,48 @@
     }
   };
 
+  /** Everyone healing acid at (x, z) touches: friends of the team are healed, enemies burnt. */
+  World.prototype.acidTouch = function (p, x, z, heal, burn) {
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (!u.alive || CC.dist(x, z, u.x, u.z) - u.radius > CC.ACID.r) continue;
+      if (this.hostile(p.team, u.team)) this.damageUnit(u, burn, p.team, 'flask', p.owner);
+      else u.hp = Math.min(u.maxHp, u.hp + heal);
+    }
+  };
+
+  /** A medic's flask bursts: a splash at once, and a puddle that goes on healing and burning. */
+  World.prototype.spillAcid = function (p, x, z) {
+    var A = CC.ACID, power = p.dmg / CC.WEAPONS.flask.dmg; // high ground and a veteran's rank make it stronger
+    this.acidTouch(p, x, z, A.splashHeal * power, A.splashBurn * power);
+    this.acid.push({ id: this.nextId++, team: p.team, owner: p.owner, x: x, z: z, r: A.r, t: A.secs, power: power });
+    this.emit('acid', { team: p.team, x: x, z: z, y: CC.heightAt(x, z), r: A.r });
+  };
+
+  /** Puddles dry up, and every pulse each unit standing in one feels the strongest that heals it and the strongest that burns it. */
+  World.prototype.updateAcid = function (dt) {
+    var A = CC.ACID;
+    if (!this.acid.length) { this.acidT = A.pulse; return; }
+    this.acidT -= dt;
+    if (this.acidT <= 0) {
+      this.acidT += A.pulse;
+      for (var i = 0; i < this.units.length; i++) {
+        var u = this.units[i], mend = 0, sting = null;
+        for (var k = 0; k < this.acid.length; k++) {
+          var a = this.acid[k];
+          if (CC.dist(u.x, u.z, a.x, a.z) - u.radius > a.r) continue;
+          if (!this.hostile(a.team, u.team)) mend = Math.max(mend, a.power);
+          else if (!sting || a.power > sting.power) sting = a;
+        }
+        if (mend && u.alive) u.hp = Math.min(u.maxHp, u.hp + A.heal * mend);
+        if (sting) this.damageUnit(u, A.burn * sting.power, sting.team, 'flask', sting.owner, true);
+      }
+    }
+    this.acid = this.acid.filter(function (a) { a.t -= dt; return a.t > 0; });
+  };
+
   World.prototype.explode = function (p, x, z) {
+    if (CC.WEAPONS[p.weapon].mend) { this.spillAcid(p, x, z); return; }
     var r = p.splash;
     for (var i = 0; i < this.units.length; i++) {
       var u = this.units[i];
@@ -1497,7 +1598,7 @@
     for (var n = CC.MAX_STACK; n >= 1; n--) tries.push(n);
     for (var i = 0; i < tries.length; i++) {
       var k = tries[i];
-      if (!CC.RECIPES[k] || k > pad.crates.length) continue;
+      if (!CC.RECIPES[k] || CC.costOf(k) > pad.crates.length) continue;
       var weapon = CC.RECIPES[k].kind === 'weapon';
       if (!weapon && this.buildBlocked(team, k)) continue;
       var holder = weapon ? this.weaponTaker(team) : null;
@@ -1509,7 +1610,7 @@
 
   CC.QUEUE_MAX = 6;
 
-  /** Number keys: add a build to the end of your queue (1-6 crates). A squadmate builds it once the pad has that many. */
+  /** Number keys: add a build (a CC.RECIPES key) to the end of your queue. A squadmate builds it once the pad has the crates for it. */
   World.prototype.queueBuild = function (n) {
     var team = this.teams[0];
     if (this.spectator || !team.alive || !CC.RECIPES[n]) return false;
@@ -1655,9 +1756,13 @@
     } else team.reinforceT = 0;
   };
 
-  /** Units that rest near their own standing base slowly heal. */
-  /** Is this unit healing right now: hurt, near its own standing base and not hit for a moment? */
+  /** Is this unit healing right now, by resting at its base or standing in a friendly puddle of healing acid? */
   World.prototype.isHealing = function (u) {
+    return this.isResting(u) || u.alive && u.hp < u.maxHp && this.acidAt(u.team, u.x, u.z, u.radius) > 0;
+  };
+
+  /** Units rest near their own standing base: hurt, and not hit for a moment. They heal slowly. */
+  World.prototype.isResting = function (u) {
     if (!u.alive || u.hp >= u.maxHp || this.time - u.hurtT < CC.BASE_HEAL_DELAY || u.team === CC.BOSS_TEAM) return false;
     var hq = this.teams[u.team].hq;
     return hq.hp > 0 && CC.dist(u.x, u.z, hq.x, hq.z) <= CC.BASE_HEAL_RADIUS;
@@ -1666,7 +1771,7 @@
   World.prototype.updateBaseHealing = function (dt) {
     for (var i = 0; i < this.units.length; i++) {
       var u = this.units[i];
-      if (this.isHealing(u)) u.hp = Math.min(u.maxHp, u.hp + CC.BASE_HEAL * dt);
+      if (this.isResting(u)) u.hp = Math.min(u.maxHp, u.hp + CC.BASE_HEAL * dt);
     }
   };
 
@@ -1698,6 +1803,7 @@
     }
     for (i = 0; i < this.teams.length; i++) this.updateHqGun(this.teams[i], dt);
     this.updateProjectiles(dt);
+    this.updateAcid(dt);
     for (i = 0; i < this.teams.length; i++) {
       if (this.teams[i].buildCd > 0) this.teams[i].buildCd -= dt;
       this.popFullPad(this.teams[i]);

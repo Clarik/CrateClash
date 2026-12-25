@@ -245,15 +245,16 @@
   // ------------------------------------------------------------ what to build
 
   /**
-   * Scores for each stack size (1..6), from what the enemy fields and what the team needs:
+   * Scores for each build (CC.RECIPES key), from what the enemy fields and what the team needs:
    * rockets and tanks against heavy armor, heavies against swarms of troopers, grenadiers and
-   * tanks to crack turrets, turrets when the base keeps getting hit. 0 means "not now".
+   * tanks to crack turrets, turrets when the base keeps getting hit, a medic for a squad that keeps
+   * getting hurt. 0 means "not now".
    */
   AI.buildScores = function (world, team, mobile, sized) {
     var s = sized || AI.sizeUp(world, team);
     var b = team.brain || { style: STYLES.balanced, threatPower: 0 };
     var sh = s.share;
-    var scores = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    var scores = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     var full = mobile.length >= CC.MOBILE_CAP;
     var freeSlot = team.turretSlots.some(function (sl) { return !sl.used || !sl.used.alive; });
     var noRocket = mobile.some(function (u) { return u.canCarry && u.weapon === u.baseWeapon; });
@@ -273,12 +274,12 @@
     return scores;
   };
 
-  /** Next stack size the AI saves up for (a weighted pick that leans hard toward the best score). */
+  /** Next build the AI saves up for, as a CC.RECIPES key (a weighted pick that leans hard toward the best score). */
   AI.chooseSize = function (world, team, mobile, sized) {
     if (mobile.length < 3) return 2;
     var scores = AI.buildScores(world, team, mobile, sized);
     var options = [];
-    for (var k = 1; k <= CC.MAX_STACK; k++) if (scores[k] > 0) options.push([k, scores[k] * scores[k]]);
+    for (var k = 1; k <= CC.RECIPE_COUNT; k++) if (scores[k] > 0) options.push([k, scores[k] * scores[k]]);
     if (!options.length) return 1;
     return world.rng.weighted(options);
   };
@@ -319,13 +320,17 @@
     var builder = null;
 
     if (ai) {
-      if (n === 0 && b.lastCount !== 0) b.targetSize = AI.chooseSize(world, team, mobile, s);
+      // a medic only takes some of a taller stack, so a new pick follows it at once
+      if (n === 0 && b.lastCount !== 0 || b.targetSize === CC.MEDIC && team.stats.built !== b.builtAtPick) {
+        b.targetSize = AI.chooseSize(world, team, mobile, s);
+        b.builtAtPick = team.stats.built;
+      }
       // a full squad saves for rockets or turrets only
       if (mobile.length >= CC.MOBILE_CAP && CC.RECIPES[b.targetSize].kind === 'unit' && b.targetSize !== 5) b.targetSize = 1;
       b.lastCount = n;
       // build the pick from the top of the stack; a pick there is no room for waits
       // (a full pad builds by itself, see World.popFullPad)
-      if (n >= b.targetSize && n > 0 && !world.buildBlocked(team, b.targetSize)) {
+      if (n >= CC.costOf(b.targetSize) && n > 0 && !world.buildBlocked(team, b.targetSize)) {
         var bestD = Infinity;
         var weaponRecipe = CC.RECIPES[b.targetSize].kind === 'weapon';
         others.forEach(function (u) {
@@ -344,7 +349,7 @@
       var want = team.buildQueue.length ? team.buildQueue[0] : 0;
       if (n >= CC.MAX_STACK && (!want || world.buildBlocked(team, want))) want = CC.MAX_STACK;
       b.buildCount = 0;
-      if (want && n >= want && team.alive && !world.buildBlocked(team, want)) {
+      if (want && n >= CC.costOf(want) && team.alive && !world.buildBlocked(team, want)) {
         var weaponJob = CC.RECIPES[want].kind === 'weapon';
         var bd = Infinity;
         others.forEach(function (u) {
@@ -1022,10 +1027,10 @@
     switch (u.role) {
       case 'build': {
         d = CC.dist(u.x, u.z, pad.x, pad.z);
-        // AI: the whole stack, or just its pick from the top when there is no room for the bigger build
+        // AI: the whole stack, or just its pick from the top when that is a medic or there is no room for the bigger build
         var count = team.isPlayer && !world.autoPlayer ? b.buildCount :
-          (world.buildBlocked(team, pad.crates.length) ? b.targetSize : 0);
-        if (count && pad.crates.length < count && !u.carrying) { u.role = null; return; }
+          (b.targetSize === CC.MEDIC || world.buildBlocked(team, pad.crates.length) ? b.targetSize : 0);
+        if (count && pad.crates.length < CC.costOf(count) && !u.carrying) { u.role = null; return; }
         if (d <= pad.r - 0.4) {
           if (u.carrying && (u.carrying.kind === 'repair' || pad.crates.length < CC.MAX_STACK)) world.tryDrop(u);
           var r = world.tryBuild(u, count || undefined);
@@ -1049,7 +1054,7 @@
           return;
         }
         var playerSquad = team.isPlayer && !world.autoPlayer;
-        var padFull = pad.crates.length >= CC.MAX_STACK || (!playerSquad && pad.crates.length >= b.targetSize);
+        var padFull = pad.crates.length >= CC.MAX_STACK || (!playerSquad && pad.crates.length >= CC.costOf(b.targetSize));
         if (!validCrateTarget(world, u, u.crateTarget)) {
           var steal = !padFull && !playerSquad && world.time > CC.AI_ATTACK_AFTER && world.rng.next() < b.stealChance;
           u.crateTarget = pickCrate(world, u, steal);
