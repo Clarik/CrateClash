@@ -290,6 +290,10 @@
       o.fill.position.x = -(1 - frac) * 0.5 * o.barW;
       o.fill.material.color.setHex(frac > 0.5 ? 0x4ade80 : (frac > 0.25 ? 0xfacc15 : 0xef4444));
       o.bar.quaternion.copy(self.camera.quaternion);
+      // a green plus beside the bar while it heals at its base, so a resting unit doesn't look idle
+      var heals = world.isHealing(u);
+      if (heals && !o.plus) o.plus = self.makePlus(o);
+      if (o.plus) { o.plus.visible = heals; if (heals) o.plus.scale.setScalar(1 + Math.sin(self.time * 5 + u.id) * 0.15); }
       // veteran rank: gold chevrons above the health bar, one per rank
       if ((u.rank || 0) !== o.rank) self.setChevrons(o, u);
       if (o.chev) o.chev.quaternion.copy(self.camera.quaternion);
@@ -407,6 +411,22 @@
     bar.renderOrder = 10;
     if (u.type !== 'boss') root.add(bar); // the boss's health is the big bar at the top of the screen
     return { root: root, model: model, bar: bar, fill: fill, barW: barW };
+  };
+
+  /** The green plus at the end of a unit's health bar, shown while it heals. */
+  Renderer.prototype.makePlus = function (o) {
+    var g = new THREE.Group();
+    [[0.5, 0x0f1a14, 0], [0.38, 0x4ade80, 0.01]].forEach(function (p) {
+      var s = p[0], m = new THREE.MeshBasicMaterial({ color: p[1], depthWrite: false }), t = s === 0.5 ? 0.24 : 0.13;
+      [[s, t], [t, s]].forEach(function (d) {
+        var arm = new THREE.Mesh(new THREE.PlaneGeometry(d[0], d[1]), m);
+        arm.position.z = p[2];
+        g.add(arm);
+      });
+    });
+    g.position.set(o.barW / 2 + 0.36, 0, 0.02);
+    o.bar.add(g);
+    return g;
   };
 
   /** A veteran's rank as 1 to 3 gold chevrons over its head; they always face the camera. */

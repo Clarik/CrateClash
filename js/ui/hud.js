@@ -396,16 +396,17 @@
     var w = CC.WEAPONS[u.weapon];
     var frac = u.hp / u.maxHp;
     var mates = world.teamUnits(0, true).length;
+    var resting = world.teamUnits(0, true).filter(function (m) { return m !== u && m.retreating; }).length; // gone home hurt
     if (!this.detailed) {
       // the simple card: what you are, your health, your gun, and what your squad is doing
       this.unitEl.innerHTML =
         '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + rankTag(u) + '<span class="right dim">' + esc(w.name) + (w.ammo ? ' · ' + u.ammo : '') + '</span></div>' +
         '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
-        '<div class="dim">Squad of ' + mates + ': ' + esc(CC.ORDER_NAMES[world.teams[0].squadOrder] || '') + '</div>';
+        '<div class="dim">Squad of ' + mates + ': ' + esc(CC.ORDER_NAMES[world.teams[0].squadOrder] || '') + (resting ? ' · ' + resting + ' healing' : '') + '</div>';
       return;
     }
     this.unitEl.innerHTML =
-      '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + rankTag(u) + '<span class="right dim">' + mates + ' in squad</span></div>' +
+      '<div class="title">' + esc(CC.UNIT_TYPES[u.type].name) + rankTag(u) + '<span class="right dim">' + mates + ' in squad' + (resting ? ', ' + resting + ' healing' : '') + '</span></div>' +
       '<div class="bar hp"><div style="width:' + (frac * 100).toFixed(1) + '%"></div></div>' +
       '<div>' + esc(w.name) + (w.ammo ? ' · ' + u.ammo + ' left' : '') + '</div>' +
       (CC.heightAt(u.x, u.z) > 1.2 ? '<div class="good">High ground: longer range, harder hits</div>' : '') +

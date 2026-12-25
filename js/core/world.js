@@ -1654,14 +1654,17 @@
   };
 
   /** Units that rest near their own standing base slowly heal. */
+  /** Is this unit healing right now: hurt, near its own standing base and not hit for a moment? */
+  World.prototype.isHealing = function (u) {
+    if (!u.alive || u.hp >= u.maxHp || this.time - u.hurtT < CC.BASE_HEAL_DELAY || u.team === CC.BOSS_TEAM) return false;
+    var hq = this.teams[u.team].hq;
+    return hq.hp > 0 && CC.dist(u.x, u.z, hq.x, hq.z) <= CC.BASE_HEAL_RADIUS;
+  };
+
   World.prototype.updateBaseHealing = function (dt) {
     for (var i = 0; i < this.units.length; i++) {
       var u = this.units[i];
-      if (!u.alive || u.hp >= u.maxHp || this.time - u.hurtT < CC.BASE_HEAL_DELAY) continue;
-      if (u.team === CC.BOSS_TEAM) continue;
-      var hq = this.teams[u.team].hq;
-      if (hq.hp <= 0 || CC.dist(u.x, u.z, hq.x, hq.z) > CC.BASE_HEAL_RADIUS) continue;
-      u.hp = Math.min(u.maxHp, u.hp + CC.BASE_HEAL * dt);
+      if (this.isHealing(u)) u.hp = Math.min(u.maxHp, u.hp + CC.BASE_HEAL * dt);
     }
   };
 

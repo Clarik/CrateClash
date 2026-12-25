@@ -155,7 +155,7 @@ A pad holds up to 6 crates and a team can have up to 10 mobile units. You can st
 - **Nobody stands around.** A unit with nothing to shoot and no crate to fetch walks beside a squadmate who is out carrying crates on your side of the field, or walks a slow beat around the base. Tanks always look for a crate carrier to guard first. When raiders reach the base, guards drop that and hold the base. With everyone busy and carriers fighting back, AI duels last about 7 minutes on average (6.8) and the team that fell behind still comes back about 1 in 8 times (144 duels).
 - **Carrying a crate** makes anyone, you included, 20% slower, so a carrier is easier to catch.
 - Shots are fast but not instant. AI gunners aim only part of the way ahead of a moving target (more on Hard, less on Easy), so a unit that keeps moving or steps aside when it sees a shot coming takes far fewer hits than one standing still.
-- Units resting near their own base heal once they haven't been hit for 3 seconds.
+- Units near their own base heal once they haven't been hit for 3 seconds. A green plus beside the health bar shows it.
 
 ## Weapons and counters
 
@@ -199,7 +199,7 @@ The rivals size up the battlefield every few moments and decide what to do:
 - **Counter-build:** they build rockets and tanks against armour, heavies against swarms of troopers, and turrets when their base keeps getting raided.
 - **Fight smart:** focus fire on one target, finish off the wounded, go for targets their gun counters, dodge incoming grenades and shells, climb hills for high ground, kite enemies that can't shoot as far, and take cover when hurt.
 - **Aggressive:** waves go out early and often, a wave only calls itself off when it is clearly losing, every unit (your squad too) goes after enemies it spots well beyond its gun's reach, and hurt units keep fighting longer before going home. All of this is one set of numbers, `CC.AGGRO` in `js/core/data.js`.
-- **Retreat:** badly hurt units go home to heal and come back. Gatherers grab repair kits when their base is damaged and armory crates when they want a better gun.
+- **Retreat:** badly hurt units go home to heal and come back. Foot soldiers walk around the base while they heal, tanks park behind it, and everyone keeps behind it while raiders are near. An attack goes on without them. Gatherers grab repair kits when their base is damaged and armory crates when they want a better gun.
 - **Plans:** each AI team plays one plan, picked at random each match unless you chose one:
   - **Balanced:** a bit of everything.
   - **Rusher:** attacks early and often with cheap troopers and steals more.

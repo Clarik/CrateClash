@@ -110,3 +110,20 @@ test('renderer: the ground under the mouse is where the drawn ground is, on ever
     });
   });
 });
+
+test('renderer: a green plus shows beside the health bar while a unit heals at its base', () => {
+  const r = newRenderer(), w = match();
+  r.build(w);
+  const u = w.teamUnits(0, true).filter((m) => m.id !== w.playerUnitId)[0], hq = w.teams[0].hq;
+  const plus = () => { r.sync(w, 0.1, null); const o = r.unitObjs.get(u.id); return !!(o.plus && o.plus.visible && o.bar.visible); };
+  u.x = hq.x + 4; u.z = hq.z; u.hurtT = -99;
+  assert.ok(!plus(), 'fit: nothing to heal');
+  u.hp = u.maxHp * 0.3;
+  assert.ok(plus(), 'hurt and at home');
+  u.hurtT = w.time;
+  assert.ok(!plus(), 'just hit: not healing yet');
+  u.hurtT = -99; u.x = 0; u.z = 0;
+  assert.ok(!plus(), 'far from home');
+  u.x = hq.x + 4; u.z = hq.z; hq.hp = 0;
+  assert.ok(!plus(), 'no base, no healing');
+});
