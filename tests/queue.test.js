@@ -125,3 +125,16 @@ test('your build list still decides what a full pad makes', () => {
   assert.strictEqual(team.pad.crates.length, 3, 'a grenadier from the top, three left');
   assert.deepStrictEqual(team.buildQueue, []);
 });
+
+test('any item can be taken off the list, and the others keep their order', () => {
+  const w = world();
+  const team = w.teams[0];
+  [2, 7, 6, 3].forEach(n => w.queueBuild(n));
+  w.drainEvents();
+  assert.ok(w.unqueueBuild(2));
+  assert.deepStrictEqual(team.buildQueue, [2, 7, 3]);
+  assert.strictEqual(w.drainEvents().filter(e => e.type === 'queue')[0].removed, 6);
+  assert.ok(w.unqueueBuild(2) && !w.unqueueBuild(2), 'an empty place does nothing');
+  assert.ok(!w.unqueueBuild(-1));
+  assert.deepStrictEqual(team.buildQueue, [2, 7]);
+});

@@ -1620,11 +1620,12 @@
     return true;
   };
 
-  /** ~ key: take the first build off your queue. */
-  World.prototype.unqueueBuild = function () {
+  /** Take a build off your queue: the first (~ key), or the one at place i (a click on it). */
+  World.prototype.unqueueBuild = function (i) {
     var team = this.teams[0];
-    if (this.spectator || !team.buildQueue.length) return false;
-    var n = team.buildQueue.shift();
+    i = i || 0;
+    if (this.spectator || !team.alive || !(i in team.buildQueue)) return false;
+    var n = team.buildQueue.splice(i, 1)[0];
     this.emit('queue', { team: 0, queue: team.buildQueue.slice(), removed: n });
     return true;
   };
