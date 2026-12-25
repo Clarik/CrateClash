@@ -755,6 +755,7 @@
       var c = mates[i];
       if (c === u || !c.canCarry || c.role !== 'gather' || world.isPlayerControlled(c) && !c.carrying) continue;
       if (CC.dist(c.x, c.z, team.pad.x, team.pad.z) < 7) continue;          // nearly home already
+      if (!c.carrying && !c.crateTarget) continue;                          // going nowhere: nothing to guard
       if (world.sideOf(c.x, c.z) !== u.team) continue;                      // stay on our side of the field
       var taken = false;
       for (var j = 0; j < mates.length && !taken; j++) {

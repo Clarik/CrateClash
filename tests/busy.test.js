@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const CC = require('./load');
+const AI = CC.AI;
 
 function duel(seed, extra) {
   const rng = CC.makeRng(seed * 7919);
@@ -43,6 +44,7 @@ test('a tank with no fight near guards a squadmate carrying crates', () => {
   // the carrier is out on our side of the field
   carrier.x = team.pad.x * 0.45; carrier.z = team.pad.z * 0.45;
   carrier.role = 'gather';
+  carrier.crateTarget = w.crates[0];
   tank.role = 'defend';
   team.brain.threat = null;
   const r = CC.AI.guardDuty(w, tank);
@@ -85,4 +87,16 @@ test('Follow keeps about a fifth of your squad fetching crates', () => {
 
 test('carrying a crate slows you by 20%', () => {
   assert.strictEqual(CC.CARRY_SLOW, 0.8);
+});
+
+test('a guard does not stand beside a squadmate who has no crate to fetch', () => {
+  const w = duel(3);
+  const team = w.teams[0];
+  w.crates = [];
+  const guard = w.spawnUnit(0, 'tank', team.pad.x + 8, team.pad.z), mate = w.spawnUnit(0, 'trooper', team.pad.x + 10, team.pad.z - team.dir.z * 2);
+  w.units = [guard, mate];
+  mate.role = 'gather'; guard.role = 'defend';
+  assert.strictEqual(AI.guardDuty(w, guard), 'patrol', 'nothing to guard: walk the base');
+  mate.crateTarget = { id: 999, kind: 'normal', state: 'ground', x: 0, z: 0 };
+  assert.strictEqual(AI.guardDuty(w, guard), 'escort', 'off to fetch one: go along');
 });
