@@ -127,3 +127,26 @@ test('renderer: a green plus shows beside the health bar while a unit heals at i
   u.x = hq.x + 4; u.z = hq.z; hq.hp = 0;
   assert.ok(!plus(), 'no base, no healing');
 });
+
+test('renderer: a medic\'s puddle is drawn on the slope it lies on, bubbles, fades and is freed when it dries up', () => {
+  const r = newRenderer(), w = match({ map: 'hills', autoAim: false });
+  r.build(w);
+  const medic = w.spawnUnit(0, 'medic', 6, 3), pal = w.spawnUnit(0, 'trooper', 6, -3);
+  pal.hp = 30; pal.static = true; pal.cooldown = 1e9; medic.static = true;
+  let puddle = null;
+  for (let i = 0; i < 120 && !puddle; i++) { run(r, w, 0.1); puddle = r.acidObjs.size ? [...r.acidObjs.values()][0] : null; }
+  assert.ok(puddle && puddle.parent === r.scene, 'a puddle is drawn');
+  medic.cooldown = 1e9;
+  puddle.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), pos = puddle.children[0].geometry.attributes.position;
+  puddle.scale.set(1, 1, 1); puddle.updateMatrixWorld(true);
+  for (let i = 0; i < pos.count; i += 7) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(puddle.matrixWorld);
+    assert.ok(Math.abs(v.y - CC.heightAt(v.x, v.z)) < 0.12, 'lies on the ground at ' + v.x.toFixed(1) + ', ' + v.z.toFixed(1));
+  }
+  const freed = new Set(), geos = [...shapes(puddle)];
+  geos.forEach((g) => g.addEventListener('dispose', () => freed.add(g)));
+  run(r, w, CC.ACID.secs + 1);
+  assert.strictEqual(r.acidObjs.size, 0);
+  assert.ok(geos.every((g) => freed.has(g)), 'its shapes are freed');
+});

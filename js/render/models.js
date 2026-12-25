@@ -37,7 +37,9 @@
 
   var DARK = 0x2b2f36, METAL = 0x5d646e, LIGHT = 0xe9e6df, VISOR = 0x18202b;
 
-  /** A walking robot (trooper, grenadier, heavy). Returns a Group with handles for animation. */
+  var ACID = 0x4dff7a, CROSS = 0x16a34a;
+
+  /** A walking robot (trooper, grenadier, heavy, medic). Returns a Group with handles for animation. */
   function makeBot(type, teamColor) {
     var g = new THREE.Group();
     var body = new THREE.Group();
@@ -96,6 +98,26 @@
         nade.position.set(x, 0.74, -0.4);
         body.add(nade);
       });
+    } else if (type === 'medic') {
+      // a green cross on the helmet (what you see from above) and the chest, a tank of acid on its back, a flask in hand
+      [[0.34, 0.12], [0.12, 0.34]].forEach(function (c) {
+        head.add(box(c[0], 0.04, c[1], mat(CROSS), 0, 0.21, 0));
+        body.add(box(c[0] * 0.6, c[1] * 0.6, 0.03, mat(CROSS), 0, 0.98, 0.245));
+      });
+      head.add(box(0.54, 0.1, 0.48, mat(0xffffff), 0, 0.15, 0));
+      var glass = mat(ACID, { emissive: ACID, emissiveIntensity: 0.55, roughness: 0.25 });
+      var tank = cyl(0.17, 0.17, 0.5, glass, 10);
+      tank.position.set(0, 1.0, -0.34);
+      body.add(tank);
+      [0.72, 1.27].forEach(function (y) {
+        var cap = cyl(0.19, 0.19, 0.07, mat(LIGHT), 10);
+        cap.position.set(0, y, -0.34);
+        body.add(cap);
+      });
+      gun.add(shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), glass)));
+      var neck = cyl(0.05, 0.07, 0.16, mat(LIGHT), 8);
+      neck.position.y = 0.18;
+      gun.add(neck);
     } else if (heavy) {
       for (var i = 0; i < 3; i++) {
         var barrel = cyl(0.05, 0.05, 0.8, mat(DARK), 6);

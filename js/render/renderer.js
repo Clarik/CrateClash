@@ -5,6 +5,7 @@
   var THREE = root.THREE;
 
   var SKY = 0xbfe3f2;
+  var ACID = 0x4dff7a; // the medic's healing acid
 
   function Renderer(canvas) {
     this.canvas = canvas;
@@ -103,6 +104,7 @@
     this.unitObjs = new Map();
     this.crateObjs = new Map();
     this.shotObjs = new Map();
+    this.acidObjs = new Map();
     this.fx = [];
 
     // marker under the unit you control
@@ -128,6 +130,7 @@
       small: new THREE.SphereGeometry(0.11, 8, 6),
       tiny: new THREE.SphereGeometry(0.08, 6, 4),
       big: new THREE.SphereGeometry(0.2, 10, 8),
+      flask: new THREE.SphereGeometry(0.22, 10, 8),
       rocket: new THREE.CylinderGeometry(0.09, 0.09, 0.55, 8).rotateX(Math.PI / 2),
       tracer: new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6).rotateX(Math.PI / 2),
       // bullets are drawn as glowing bolts stretched along their flight, so you can see where they go
@@ -290,7 +293,7 @@
       o.fill.position.x = -(1 - frac) * 0.5 * o.barW;
       o.fill.material.color.setHex(frac > 0.5 ? 0x4ade80 : (frac > 0.25 ? 0xfacc15 : 0xef4444));
       o.bar.quaternion.copy(self.camera.quaternion);
-      // a green plus beside the bar while it heals at its base, so a resting unit doesn't look idle
+      // a green plus beside the bar while it heals at its base or in a medic's puddle, so a resting unit doesn't look idle
       var heals = world.isHealing(u);
       if (heals && !o.plus) o.plus = self.makePlus(o);
       if (o.plus) { o.plus.visible = heals; if (heals) o.plus.scale.setScalar(1 + Math.sin(self.time * 5 + u.id) * 0.15); }
@@ -334,6 +337,8 @@
     this.shotObjs.forEach(function (o, id) {
       if (!seenS[id]) { self.scene.remove(o); if (o.material) o.material.dispose(); if (o.children[0]) o.children[0].material.dispose(); self.shotObjs.delete(id); }
     });
+
+    this.syncAcid(world, dt);
 
     // bases
     world.teams.forEach(function (t, i) {
@@ -460,6 +465,7 @@
       case 'minigun': geo = g.boltThin; color = light; break;
       case 'blaster': case 'turretGun': case 'hqGun': geo = g.bolt; color = light; break;
       case 'grenade': geo = g.big; color = new THREE.Color(0x3e5530); break;
+      case 'flask': geo = g.flask; color = new THREE.Color(ACID); break;
       case 'cannon': geo = g.big; color = new THREE.Color(0x2b2f36); break;
       case 'rocket': case 'bossRocket': geo = g.rocket; color = new THREE.Color(0xd94b3b); break;
       case 'bossCannon': geo = g.big; color = new THREE.Color(0x1d1f24); break;
@@ -470,13 +476,57 @@
     }
     var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: color }));
     mesh.userData.aimed = geo === g.bolt || geo === g.boltThin || geo === g.rocket || geo === g.tracer;
-    if (geo === g.bolt || geo === g.boltThin || geo === g.small || geo === g.rocket) {
+    if (geo === g.bolt || geo === g.boltThin || geo === g.small || geo === g.rocket || geo === g.flask) {
       // a soft halo so shots stand out against the ground
       var halo = new THREE.Mesh(g.glow, new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
       if (geo === g.boltThin) halo.scale.setScalar(0.7);
       mesh.add(halo);
     }
     return mesh;
+  };
+
+  /** A puddle of healing acid: it lies on the slope, has a rim in its team's colour, bubbles, and fades as it dries up. */
+  Renderer.prototype.makePuddle = function (a, team) {
+    var g = new THREE.Group(), y0 = CC.heightAt(a.x, a.z), n = 28, rings = 4;
+    // the edge wobbles a little, so it looks spilled; the rim marks how far it really works
+    function patch(r0, r1, steps, wob, lift) {
+      var pos = [], idx = [];
+      for (var i = 0; i <= steps; i++) {
+        for (var k = 0; k <= n; k++) {
+          var an = k / n * Math.PI * 2, r = (r0 + (r1 - r0) * i / steps) * (1 - wob * (0.5 + 0.5 * Math.sin(an * 5 + a.id)));
+          var x = Math.sin(an) * r, z = Math.cos(an) * r;
+          pos.push(x, CC.heightAt(a.x + x, a.z + z) - y0 + lift, z);
+          if (i < steps && k < n) { var p = i * (n + 1) + k, q = p + n + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+        }
+      }
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      return geo;
+    }
+    [[patch(0, a.r, rings, 0.12, 0.07), ACID, 0.5], [patch(0, a.r * 0.62, rings, 0.2, 0.09), 0xd6ffe0, 0.35], [patch(a.r * 0.95, a.r, 1, 0, 0.1), team.color, 0.9]].forEach(function (l) {
+      var m = new THREE.Mesh(l[0], new THREE.MeshBasicMaterial({ color: l[1], transparent: true, opacity: l[2], depthWrite: false, side: THREE.DoubleSide }));
+      m.userData.full = l[2];
+      g.add(m);
+    });
+    g.position.set(a.x, y0, a.z);
+    return g;
+  };
+
+  Renderer.prototype.syncAcid = function (world, dt) {
+    var self = this, seen = {};
+    world.acid.forEach(function (a) {
+      seen[a.id] = true;
+      var o = self.acidObjs.get(a.id);
+      if (!o) { o = self.makePuddle(a, world.teamOf(a.team)); self.acidObjs.set(a.id, o); self.scene.add(o); }
+      var age = CC.ACID.secs - a.t, fade = Math.min(1, a.t / 0.8), grow = Math.min(1, 0.4 + age * 4);
+      o.scale.set(grow, 1, grow);
+      o.children.forEach(function (m) { m.material.opacity = m.userData.full * fade; });
+      if (Math.random() < dt * 7 * fade) self.spawnBubble(a.x, a.z, a.r * 0.8);
+    });
+    this.acidObjs.forEach(function (o, id) {
+      if (!seen[id]) { self.scene.remove(o); free(o); self.acidObjs.delete(id); }
+    });
   };
 
   // ------------------------------------------------------------ effects
@@ -576,11 +626,11 @@
     for (; n < this.thiefMarks.length; n++) this.thiefMarks[n].visible = false;
   };
 
-  /** Auto aim: a yellow ring on the ground under the enemy your gun has picked. */
+  /** Auto aim: a yellow ring on the ground under the enemy your gun has picked, green under a friend your medic is mending. */
   Renderer.prototype.syncAimMark = function (world) {
     var me = world.autoAim && world.playerUnit ? world.playerUnit() : null;
-    var t = me && me.autoTarget, x = 0, z = 0, r = 1;
-    if (t && t.unit != null) { var e = world.unitById(t.unit); if (e && e.alive) { x = e.x; z = e.z; r = e.radius + 0.5; } else t = null; }
+    var t = me && me.autoTarget, x = 0, z = 0, r = 1, friend = false;
+    if (t && t.unit != null) { var e = world.unitById(t.unit); if (e && e.alive) { x = e.x; z = e.z; r = e.radius + 0.5; friend = !world.hostile(me.team, e.team); } else t = null; }
     else if (t && t.hq != null) { var hq = world.teams[t.hq].hq; x = hq.x; z = hq.z; r = Math.max(hq.w, hq.d) * 0.75; }
     if (!this.aimMark) {
       this.aimMark = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
@@ -589,6 +639,7 @@
     }
     this.aimMark.visible = !!t;
     if (!t) return;
+    this.aimMark.material.color.setHex(friend ? ACID : 0xfacc15);
     this.aimMark.position.set(x, CC.heightAt(x, z) + 0.08, z);
     this.aimMark.scale.setScalar(r * (1 + Math.sin(this.time * 8) * 0.06));
   };
@@ -680,6 +731,22 @@
     });
   };
 
+  /** A bubble rising from a puddle of healing acid. */
+  Renderer.prototype.spawnBubble = function (x, z, r) {
+    var an = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r, size = 0.07 + Math.random() * 0.1;
+    var bx = x + Math.sin(an) * d, bz = z + Math.cos(an) * d;
+    var b = new THREE.Mesh(this.fxGeo.ball, new THREE.MeshBasicMaterial({ color: 0xc8ffd4, transparent: true, opacity: 0.8, depthWrite: false }));
+    b.position.set(bx, CC.heightAt(bx, bz) + 0.1, bz);
+    this.addFx(b, 0.7, function (o, t, dt) { o.position.y += dt * 1.3; o.scale.setScalar(size * (0.5 + t * 0.5)); o.material.opacity = 0.8 * (1 - t); });
+  };
+
+  /** A flask bursts: a green flash, drops flying out and a ring as wide as the puddle. */
+  Renderer.prototype.spawnAcidSplash = function (x, z, r) {
+    this.spawnRing(x, z, ACID, r * 1.1);
+    for (var i = 0; i < 8; i++) this.spawnBubble(x, z, r);
+    this.spawnSpark(x, CC.heightAt(x, z) + 0.3, z, 0xd6ffe0);
+  };
+
   Renderer.prototype.spawnDebris = function (x, z, color, n) {
     for (var i = 0; i < n; i++) {
       var c = new THREE.Mesh(this.fxGeo.cube, new THREE.MeshBasicMaterial({ color: i % 3 ? color : 0x2b2f36, transparent: true }));
@@ -707,6 +774,7 @@
       switch (e.type) {
         case 'explosion': this.spawnExplosion(e.x, e.z, e.r); break;
         case 'impact': this.spawnSpark(e.x, e.y, e.z); break;
+        case 'acid': this.spawnAcidSplash(e.x, e.z, e.r); break;
         case 'death': {
           var big = e.unitType === 'boss' ? 4 : (e.unitType === 'tank' ? 2 : 1);
           this.spawnDebris(e.x, e.z, world.teamOf(e.team).color, 10 * big);

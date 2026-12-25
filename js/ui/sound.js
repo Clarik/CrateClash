@@ -103,10 +103,12 @@
           if (e.weapon === 'cannon' || e.weapon === 'rocket') { if (this.gate('boom1', 0.08)) this.noise(0.25, 0.3, 500); }
           else if (e.weapon === 'sniper') { if (this.gate('rifle', 0.1)) { this.noise(0.12, 0.35, 2400); this.tone(1400, 0.1, 'sawtooth', 0.08, 0.3); } }
           else if (e.weapon === 'scatter') { if (this.gate('scatter', 0.1)) this.noise(0.18, 0.4, 1500); }
+          else if (e.weapon === 'flask') { if (this.gate('flask', 0.1)) this.tone(420, 0.14, 'sine', 0.14, 1.6); }
           else if (e.weapon === 'grenade') { if (this.gate('nade', 0.08)) this.tone(300, 0.12, 'triangle', 0.15, 0.5); }
           else if (this.gate('pew', 0.05)) this.tone(e.team === 0 ? 880 : 640, 0.07, 'square', 0.06, 0.45);
           break;
         case 'explosion': if (near && this.gate('boom', 0.06)) this.noise(0.5, 0.5, 700); break;
+        case 'acid': if (near && this.gate('acid', 0.12)) { this.noise(0.3, 0.16, 1400); this.tone(760, 0.22, 'sine', 0.12, 0.45); } break;
         case 'death': if (near && this.gate('death', 0.1)) this.tone(220, 0.3, 'sawtooth', 0.12, 0.3); break;
         case 'pickup': if (e.unit === world.playerUnitId) this.tone(520, 0.08, 'triangle', 0.2, 1.5); break;
         case 'stack': if (e.by === 0) this.tone(660, 0.1, 'triangle', 0.2, 1.3); break;
