@@ -162,7 +162,7 @@
   // with its own cost (the medic) shares its stack with another one, so it is only made when the list asks for it.
   // blurb: what each build is and what it is good at, shown as a hint when you add it to your build list and in the help panel
   CC.RECIPES = {
-    1: { kind: 'weapon', weapon: 'rocket', name: 'Rocket Launcher', blurb: 'Not a troop: a squadmate swaps their gun for 10 rockets. Splash; strong vs tanks, heavies and bases.' },
+    1: { kind: 'weapon', weapon: 'rocket', name: 'Rocket Launcher', short: 'Rockets', blurb: 'Not a troop: a squadmate swaps their gun for 10 rockets. Splash; strong vs tanks, heavies and bases.' },
     2: { kind: 'unit', unit: 'trooper', name: 'Trooper', blurb: 'Quick, cheap rifleman who carries crates. Good vs other troops, weak vs armor.' },
     3: { kind: 'unit', unit: 'grenadier', name: 'Grenadier', blurb: 'Lobs grenades over cover and carries crates. Best at breaking bases and groups of troops.' },
     4: { kind: 'unit', unit: 'heavy', name: 'Heavy', blurb: 'Tough and slower, with a fast minigun; carries crates. Shreds troops, only scratches armor.' },

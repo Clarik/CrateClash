@@ -18,7 +18,11 @@
     <div id="orders" class="panel"></div>
     <div id="bottomMid">
       <div id="tipLine" class="hidden"></div>
-      <div id="padCard" class="panel"></div>
+      <div id="padCard" class="panel">
+        <div id="padWhy" class="hidden"></div>
+        <div class="padTop"><div id="padHead"></div><div class="padList"><span class="dim">Build list</span><div id="queueBar"></div></div></div>
+        <div id="troopBar"></div>
+      </div>
       <div id="watchBar" class="panel"></div>
       <div id="keyBar"></div>
     </div>
@@ -33,8 +37,8 @@
         <li>Crates drop into the arena. Walk to one and press <span class="key">E</span> to pick it up.</li>
         <li>Carry it to your <b>pad</b> (the ringed circle in front of your base) and press <span class="key">E</span> to stack it.</li>
         <li>Stand on the pad and press <span class="key">B</span>. The number of crates decides what you get:
-          <span class="recipeList"><b>1</b> Rocket Launcher · <b>2</b> Trooper · <b>3</b> Grenadier · <b>4</b> Heavy · <b>5</b> Turret · <b>6</b> Tank</span> A <b>Medic</b> also costs 3: put it on your build list (key <span class="key">7</span>).</li>
-        <li>Or let your squad build for you: press <span class="key">1</span>–<span class="key">7</span> to add builds to your <b>build list</b> (shown under the pad card). When the pad has enough crates for the first one, a squadmate walks over and builds it. <span class="key">~</span> takes the first one off. A full pad (6 crates) builds itself at once. Carrying a crate makes you 20% slower.</li>
+          <span class="recipeList"><b>1</b> Rocket Launcher · <b>2</b> Trooper · <b>3</b> Grenadier · <b>4</b> Heavy · <b>5</b> Turret · <b>6</b> Tank</span> A <b>Medic</b> also costs 3: put it on your build list (click it, or key <span class="key">7</span>).</li>
+        <li>Or let your squad build for you: click a troop at the bottom of the screen (or press <span class="key">1</span>–<span class="key">7</span>) to add it to your <b>build list</b>, the row of small pictures above the troops. Click one there to take it off again. When the pad has enough crates for the first one, a squadmate walks over and builds it. <span class="key">~</span> takes the first one off. A full pad (6 crates) builds itself at once. Carrying a crate makes you 20% slower.</li>
         <li>Send your squad with <span class="key">Shift</span>+<span class="key">1</span>–<span class="key">4</span> and push into the enemy base.</li>
       </ol>
       <h3 class="playOnly">What each build gives you</h3>
@@ -43,7 +47,7 @@
       <p><b>Healing:</b> badly hurt units go home and heal near their base until they are fit to fight again. A green plus beside the health bar shows it. Foot soldiers walk around the base meanwhile, tanks park behind it. Your own unit heals there too, once nobody has hit it for 3 seconds. A <b>Medic</b> heals anywhere: its flask of acid leaves a green puddle for 4 seconds that mends everyone on your side standing in it (allied teams too) and stings enemies a little. Puddles on top of each other do not add up, and bases are not healed.</p>
       <p class="playOnly"><b>Veterans:</b> troopers, grenadiers, heavies and medics rank up by knocking out enemy units: rank 1 at 2 knockouts, rank 2 at 5, rank 3 at 10. Each rank adds 15% health and damage and a gold chevron over the unit. Turrets and tanks never rank up, and a rank is lost when the unit is knocked out.</p>
       <p class="playOnly dim">The line just above the key bar tells you what you can do right now. The key bar shows only the main keys; this list has them all.</p>
-      <p class="dim">The game screen starts <b>simple</b>: team health, your unit, your pad and build list. For team plans and scores, the order buttons, the crate recipe strip, a bigger map and every message, pick <b>Screen: Detailed</b> under More options on the setup screen.</p>
+      <p class="dim">The game screen starts <b>simple</b>: team health, your unit, your pad and build list. For team plans and scores, the order buttons, a bigger map and every message, pick <b>Screen: Detailed</b> under More options on the setup screen.</p>
       <table class="playOnly">
         <tr><td><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></td><td>Move</td></tr>
         <tr><td>Mouse · Left click</td><td>Aim · shoot (hold), or swing a sword or hammer</td></tr>
@@ -52,7 +56,7 @@
         <tr><td><span class="key">I</span></td><td>Auto aim on or off: your gun shoots the closest enemy by itself (hold the mouse button to aim yourself)</td></tr>
         <tr><td><span class="key">B</span></td><td>Build from your pad</td></tr>
         <tr><td><span class="key">Tab</span> or <span class="key">Q</span></td><td>Switch to another squad member</td></tr>
-        <tr><td><span class="key">1</span>–<span class="key">7</span> · <span class="key">~</span></td><td>Add a build to your build list (1 to 6 by crate count, 7 = Medic for 3 crates) · remove the first one</td></tr>
+        <tr><td><span class="key">1</span>–<span class="key">7</span> · <span class="key">~</span></td><td>Add a build to your build list (1 to 6 by crate count, 7 = Medic for 3 crates) · remove the first one. Or click: a troop adds it, a picture on the list removes it</td></tr>
         <tr><td><span class="key">Shift</span>+<span class="key">1</span>–<span class="key">4</span></td><td>Squad order: follow, defend, attack, gather (or click the order buttons)</td></tr>
         <tr><td>Wheel · <span class="key">M</span> · <span class="key">U</span></td><td>Zoom · all sound on/off · music on/off (volumes are in ⚙ Settings)</td></tr>
         <tr><td><span class="key">H</span> · <span class="key">K</span></td><td>This help · hide the key bar</td></tr>

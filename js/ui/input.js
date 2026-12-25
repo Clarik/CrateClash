@@ -19,6 +19,9 @@
     return !!(e.ctrlKey || e.metaKey || e.altKey) && !(e.getModifierState && e.getModifierState('AltGraph'));
   };
 
+  /** While you hold the fire button the panels let the mouse through, so aiming across them neither stops your gun nor clicks them. */
+  function aiming(on) { document.body.classList.toggle('aiming', on); }
+
   function Input(canvas, actions) {
     this.canvas = canvas;
     this.actions = actions;      // { name: function } called on key presses
@@ -47,17 +50,17 @@
       if (act && self.actions[act]) self.actions[act]();
     });
     window.addEventListener('keyup', function (e) { self.keys[e.key.toLowerCase()] = false; });
-    window.addEventListener('blur', function () { self.keys = {}; self.fire = false; });
+    window.addEventListener('blur', function () { self.keys = {}; self.fire = false; aiming(false); });
 
     canvas.addEventListener('mousemove', function (e) { self.setMouse(e); });
     canvas.addEventListener('mouseenter', function () { self.mouse.inside = true; });
-    canvas.addEventListener('mouseleave', function () { self.mouse.inside = false; self.fire = false; });
+    canvas.addEventListener('mouseleave', function () { self.mouse.inside = false; self.fire = false; aiming(false); });
     canvas.addEventListener('mousedown', function (e) {
       self.setMouse(e);
-      if (e.button === 0) self.fire = true;
+      if (e.button === 0) { self.fire = true; aiming(true); }
       if (e.button === 2 && self.actions.carry) self.actions.carry();
     });
-    window.addEventListener('mouseup', function (e) { if (e.button === 0) self.fire = false; });
+    window.addEventListener('mouseup', function (e) { if (e.button === 0) { self.fire = false; aiming(false); } });
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();

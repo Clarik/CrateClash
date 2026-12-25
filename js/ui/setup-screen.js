@@ -122,7 +122,7 @@
     var scr = row('Screen');
     this.hudBtns = [['simple', 'Simple'], ['detailed', 'Detailed']].map(function (m) {
       return seg(scr, m[1], m[0] === 'simple' ? 'Team health, your unit, your pad and build list, and a short key bar.' :
-        'Every panel: team plans and scores, the order buttons, the crate recipe strip, a bigger map and every message.', function () { self.setup.hud = m[0]; });
+        'Every panel: team plans and scores, the order buttons, a bigger map and every message.', function () { self.setup.hud = m[0]; });
     });
     this.more.appendChild(scr.el);
     // the page's reset button moves in here too

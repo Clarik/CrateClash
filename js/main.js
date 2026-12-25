@@ -13,6 +13,10 @@
   var spec = new CC.Spectator();
   var hud = new CC.Hud(function (order) { if (world) world.setSquadOrder(order); }, function (sp) {
     if (sp === 'hold') spec.toggleHold(); else spec.setSpeed(Number(sp));
+  }, {
+    // the troop bar does the same as the number keys
+    add: function (n) { if (playing()) world.queueBuild(n); },
+    remove: function (i) { if (playing()) world.unqueueBuild(i); }
   });
   var world = null;
   var watching = false; // spectator: every team is AI and the keys move the camera
@@ -34,6 +38,9 @@
     var cards = document.querySelectorAll ? document.querySelectorAll('.recipes div') : [];
     Array.prototype.forEach.call(cards, function (d, i) { if (CC.RECIPES[i + 1]) d.title = CC.RECIPES[i + 1].blurb; });
   })();
+
+  /** A match you play is running, so the keys and the troop bar act on it. */
+  function playing() { return started && !paused && !ended && !watching; }
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; }
 
@@ -60,6 +67,7 @@
     hud.setWatching(watching);
     hud.setDetail(setup.hud === 'detailed');
     hud.setRaid(world.raid);
+    if (!watching) hud.setTroopPictures(renderer.troopPictures(world.teams[0].color));
     var keepSpeed = spec.speedIdx;
     spec.reset();
     spec.speedIdx = keepSpeed;
@@ -162,8 +170,8 @@
   }
 
   var input = new CC.Input(canvas, {
-    carry: function () { if (started && !paused && !ended && !watching) world.playerToggleCarry(); },
-    build: function () { if (started && !paused && !ended && !watching) world.playerBuild(); },
+    carry: function () { if (playing()) world.playerToggleCarry(); },
+    build: function () { if (playing()) world.playerBuild(); },
     cycle: function () {
       if (watching) { spec.nextTeam(world); return; }
       if (started && !paused && !ended) world.cyclePlayerUnit();
@@ -174,7 +182,7 @@
       if (shift) { if (n <= CC.ORDERS.length) world.setSquadOrder(CC.ORDERS[n - 1]); }
       else if (CC.RECIPES[n]) world.queueBuild(n);
     },
-    unqueue: function () { if (started && !paused && !ended && !watching) world.unqueueBuild(); },
+    unqueue: function () { if (playing()) world.unqueueBuild(); },
     action: function () {
       if (watching) spec.followAction();
       else if (started && !paused && !ended) world.playerStab();

@@ -6,10 +6,14 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  // symbols for the build list, by CC.RECIPES key, where there are no pictures
+  var TROOP_ICONS = { 1: '🚀', 2: '🪖', 3: '💣', 4: '🛡️', 5: '🗼', 6: '🚜', 7: '🧪' };
+
   /** "1 unit", "2 units". */
   function count(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
 
-  function Hud(onOrder, onSpeed) {
+  /** list: { add(key), remove(place) }, called for clicks on the troop bar and the build list. */
+  function Hud(onOrder, onSpeed, list) {
     this.hudEl = $('hud');
     this.watchEl = $('watchBar');
     this.bossEl = $('bossBar');
@@ -21,6 +25,9 @@
     this.teamsEl = $('teams');
     this.unitEl = $('unitCard');
     this.padEl = $('padCard');
+    this.padHeadEl = $('padHead');
+    this.padWhyEl = $('padWhy');
+    this.makeTroopBar(list || {});
     this.ordersEl = $('orders');
     this.feedEl = $('feed');
     this.noticeEl = $('notice');
@@ -76,6 +83,55 @@
     this.tipText = html;
     this.tipEl.innerHTML = html;
     this.tipEl.classList.toggle('hidden', !html);
+  };
+
+  /** A button on the pad card. The game's keys stay with the game: it never takes the keyboard, and a click acts at once. */
+  function padButton(cls, html, act) {
+    var b = document.createElement('button');
+    b.className = cls;
+    b.innerHTML = html;
+    b.tabIndex = -1;
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    b.addEventListener('click', act);
+    return b;
+  }
+
+  /**
+   * The troop bar (a button for each build, with its picture, key and cost in crates) and the six places of the build
+   * list above it. The buttons stay the same all game, so a click is never lost to a redraw.
+   */
+  Hud.prototype.makeTroopBar = function (list) {
+    var self = this, bar = $('troopBar'), queue = $('queueBar');
+    this.troopBtns = [];
+    this.queueBtns = [];
+    this.clock = 0;           // seconds of frames drawn
+    this.queueMoved = -9;     // when a finished build last moved the list up
+    for (var k = 1; k <= CC.RECIPE_COUNT; k++) (function (k) {
+      var r = CC.RECIPES[k], cost = CC.costOf(k);
+      var b = padButton('troop', '<span class="key">' + k + '</span><span class="pic">' + TROOP_ICONS[k] + '</span><span class="name">' + esc(r.short || r.name) +
+        '</span><span class="cost">' + new Array(cost + 1).join('<i></i>') + '</span>', function () { if (list.add) list.add(k); });
+      self.troopBtns.push(b);
+      bar.appendChild(b);
+    })(k);
+    for (var i = 0; i < CC.QUEUE_MAX; i++) (function (i) {
+      // when the list has just moved up by itself, you were still aiming at what used to be here
+      var b = padButton('slot', '', function () { if (list.remove && self.clock - self.queueMoved > 0.25) list.remove(i); });
+      self.queueBtns.push(b);
+      queue.appendChild(b);
+    })(i);
+  };
+
+  /** The troops' pictures in your team's colour (see Renderer.troopPictures); without them the bar shows symbols. */
+  Hud.prototype.setTroopPictures = function (urls) {
+    this.pictures = urls;
+    var self = this;
+    this.troopBtns.forEach(function (b, i) { b.querySelector('.pic').innerHTML = self.troopPic(i + 1); });
+    this.queueKey = null;
+  };
+
+  Hud.prototype.troopPic = function (k) {
+    return this.pictures ? '<img src="' + this.pictures[k] + '" alt="" draggable="false">' : TROOP_ICONS[k];
   };
 
   /** The match panels are hidden while the title screen is up. */
@@ -261,6 +317,8 @@
         case 'order': this.notice('Squad: ' + CC.ORDER_NAMES[e.order]); break;
         case 'queue':
           if (e.team === 0 && !this.watching) {
+            this.textT = 0; // show the change at once, so a click always means what you see
+            if (e.done) this.queueMoved = this.clock;
             if (e.added) this.notice('Build list: + ' + CC.RECIPES[e.added].name + ' (' + e.added + '). ' + CC.RECIPES[e.added].blurb, 3.5);
             else if (e.removed) this.notice('Build list: removed ' + CC.RECIPES[e.removed].name);
             else if (e.done) this.log('Your squad built the ' + esc(CC.RECIPES[e.done].name) + ' from your list');
@@ -309,6 +367,7 @@
   };
 
   Hud.prototype.update = function (world, dt) {
+    this.clock += dt;
     if (this.noticeT > 0) { this.noticeT -= dt; if (this.noticeT <= 0) this.noticeEl.classList.remove('show'); }
     var feedChanged = false;
     this.feed = this.feed.filter(function (f) { f.t -= dt; if (f.t < 1) feedChanged = true; return f.t > 0; });
@@ -421,26 +480,31 @@
     var u = world.playerUnit();
     var onPad = u && CC.dist(u.x, u.z, team.pad.x, team.pad.z) <= team.pad.r;
     var recipe = world.padRecipe(team);
-    var simple = !this.detailed;
-    var head = simple ? (n === 0 ? 'Pad empty: bring crates' : 'Pad: ' + n + ' → ' + esc(recipe.name) + (onPad ? ' <span class="key">B</span> build' : '')) :
-      n === 0 ? 'Your pad is empty. Bring crates.' :
-      'Your pad: ' + n + ' crate' + (n > 1 ? 's' : '') + ' → ' + esc(recipe.name) +
-      (onPad ? ' <span class="key">B</span> build now' : ' (stand on it, press B)');
-    var strip = '';
-    for (var k = 1; k <= CC.RECIPE_COUNT; k++) {
-      strip += '<span class="recipe' + (n && k === world.padKey(team) ? ' on' : '') + '" title="' + esc(CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
-    }
+    var q = team.buildQueue, first = q.length ? world.buildBlocked(team, q[0]) : null;
+    this.padHeadEl.innerHTML = n === 0 ? 'Pad empty: bring crates' :
+      'Pad: ' + n + ' → ' + esc(recipe.name) + (onPad ? ' <span class="key">B</span> build' : this.detailed ? ' (stand on it, press B)' : '');
+    // why the first build on your list has to wait, if it does
+    this.padWhyEl.classList.toggle('hidden', !first);
+    this.padWhyEl.textContent = first ? CC.RECIPES[q[0]].name + ' has to wait: ' + first : '';
+    var makes = n ? world.padKey(team) : 0, full = q.length >= CC.QUEUE_MAX;
+    this.troopBtns.forEach(function (b, i) {
+      var k = i + 1, why = world.buildBlocked(team, k), r = CC.RECIPES[k];
+      b.classList.toggle('on', k === makes);
+      b.classList.toggle('wait', !!why || full);
+      var title = r.name + ' (key ' + k + ', ' + count(CC.costOf(k), 'crate') + '): ' + r.blurb + (full ? ' Your build list is full.' : why ? ' ' + why + ' right now.' : '');
+      if (b.title !== title) b.title = title;
+    });
     // your build list: a squadmate builds the first item as soon as the pad has the crates for it
-    var q = team.buildQueue || [];
-    var list = q.length ? q.map(function (k, i) {
-      var why = i === 0 ? world.buildBlocked(team, k) : null;
-      return '<span class="qi' + (i === 0 ? ' next' : '') + (why ? ' wait' : '') + '" title="' + esc(why || CC.RECIPES[k].blurb) + '"><b>' + k + '</b> ' + esc(CC.RECIPES[k].name) + '</span>';
-    }).join('') + (simple ? '' : ' <span class="qhint"><span class="key">~</span> remove first</span>') :
-      (simple ? '<span class="qhint">empty (<span class="key">1</span>-<span class="key">7</span> to add)</span>' :
-        '<span class="qhint">Build list empty: press <span class="key">1</span>-<span class="key">7</span> to add (a full pad gets built anyway)</span>');
-    var first = q.length ? world.buildBlocked(team, q[0]) : null;
-    if (first) list += ' <span class="qhint warn">' + esc(first) + '</span>';
-    this.padEl.innerHTML = '<div>' + head + '</div>' + (simple ? '' : '<div class="strip">' + strip + '</div>') + '<div class="queue">Build list: ' + list + '</div>';
+    var key = q.join() + '|' + !!first;
+    if (key === this.queueKey) return;
+    this.queueKey = key;
+    var self = this;
+    this.queueBtns.forEach(function (b, i) {
+      var k = q[i];
+      b.className = 'slot' + (k ? ' full' : '') + (k && i === 0 ? ' next' : '') + (k && i === 0 && first ? ' wait' : '');
+      b.innerHTML = k ? '<span class="pic">' + self.troopPic(k) + '</span><span class="x">×</span>' : '';
+      b.title = k ? CC.RECIPES[k].name + (i === 0 ? ', next on your build list' : '') + ': click to take it off' : 'Your build list: click a troop below to add it';
+    });
   };
 
   Hud.prototype.drawOrders = function (world) {

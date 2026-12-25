@@ -285,13 +285,28 @@ frames(600, function (i) {
 });
 orderBtns[2].fire('click');
 // build list: 3 and 6 were queued with the number keys, Shift+3 gave the attack order, ~ takes the first off
-var padCard = document.getElementById('padCard');
+var troops = document.getElementById('troopBar').children, slots = document.getElementById('queueBar').children;
+function listed() { return slots.filter(function (b) { return /\bfull\b/.test(b.className); }).map(function (b) { return b.title.split(/,| \(|: /)[0]; }); }
 frames(2);
 // (your squad may already have built the Grenadier if the pad had 3 crates)
-if (!/Build list:.*Tank/.test(padCard.innerHTML)) throw new Error('the pad card should show the build list: ' + padCard.innerHTML);
-var items = (padCard.innerHTML.match(/class="qi/g) || []).length;
+if (listed().indexOf('Tank') < 0) throw new Error('the build list should show the Tank: ' + listed());
+var items = listed().length;
 key('`', true, { code: 'Backquote' }); key('`', false, { code: 'Backquote' }); frames(2);
-if ((padCard.innerHTML.match(/class="qi/g) || []).length !== items - 1) throw new Error('~ should remove the first item: ' + padCard.innerHTML);
+if (listed().length !== items - 1) throw new Error('~ should remove the first item: ' + listed());
+// the troop bar: a click adds a troop, a click on the list takes that one off
+while (listed().length) { key('`', true, { code: 'Backquote' }); frames(2); }
+frames(20);
+if (troops.length !== 7 || slots.length !== 6) throw new Error('7 troops and 6 places: ' + troops.length + ', ' + slots.length);
+troops[5].fire('click'); troops[6].fire('click'); troops[4].fire('click'); frames(1);
+if (listed().join() !== 'Tank,Medic,Turret') throw new Error('clicks should line up Tank, Medic, Turret: ' + listed());
+slots[1].fire('click'); slots[5].fire('click'); frames(1);
+if (listed().join() !== 'Tank,Turret') throw new Error('a click should take the Medic off and an empty place does nothing: ' + listed());
+key('p', true); key('p', false); troops[0].fire('click'); slots[0].fire('click'); key('p', true); key('p', false); frames(1);
+if (listed().join() !== 'Tank,Turret') throw new Error('the troop bar should rest while paused: ' + listed());
+// holding fire lets the mouse through the panels
+if (!document.body.classList.contains('aiming')) throw new Error('the fire button is held');
+(listeners.mouseup || []).forEach(function (f) { f({ button: 0 }); });
+if (document.body.classList.contains('aiming')) throw new Error('and let go');
 console.log('build list ok');
 // resets: each asks first, No leaves the match alone, Yes does it
 function expect(ok, what) { if (!ok) throw new Error(what); }
@@ -299,7 +314,7 @@ function expect(ok, what) { if (!ok) throw new Error(what); }
 var keyBar = document.getElementById('keyBar');
 expect(!hidden('keyBar') && /build list/.test(keyBar.innerHTML) && /help/.test(keyBar.innerHTML) && !/knife/.test(keyBar.innerHTML), 'the simple key bar should list only the main keys: ' + keyBar.innerHTML);
 expect(document.getElementById('hud').classList.contains('simple'), 'the screen should start simple');
-expect(!/class="strip"/.test(padCard.innerHTML) && /Squad of \d+|Waiting|gone/.test(document.getElementById('unitCard').innerHTML), 'simple pad card has no recipe strip, unit card shows the squad: ' + padCard.innerHTML);
+expect(/^Pad/.test(document.getElementById('padHead').innerHTML) && /Squad of \d+|Waiting|gone/.test(document.getElementById('unitCard').innerHTML), 'the pad card says what the pad holds, the unit card shows the squad: ' + document.getElementById('padHead').innerHTML);
 key('f', true); key('f', false); frames(5);
 key('k', true); key('k', false);
 expect(hidden('keyBar') && store['crateclash.keybar'] === 'hidden', 'K should hide the key bar');
